@@ -1,6 +1,8 @@
+import "dotenv/config";
+if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
 import pg from 'pg';
 const pool = new pg.Pool({
-  connectionString: 'postgresql://nuri_db_user:q8NELZqzEJyoojhLFmZB5y4huBQuIN9l@dpg-da9lh4p42hec7388t740-a.oregon-postgres.render.com/nuri_db',
+  connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false }
 });
 

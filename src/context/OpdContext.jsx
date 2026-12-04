@@ -45,8 +45,8 @@ export function OpdProvider({ children }) {
             gender: row.gender || "Unknown",
             weight: row.weight_kg ? `${row.weight_kg} kg` : null,
             height: row.height_cm ? `${row.height_cm} cm` : null,
-            timeWaiting: "—",
-            timeWaitingMinutes: 0,
+            timeWaiting: null,
+            timeWaitingMinutes: null,
             inQueue: true,
             status: "Ready for Consult",
             triage: triage
@@ -97,8 +97,8 @@ export function OpdProvider({ children }) {
         gender: profile.gender || "Unknown",
         weight: profile.weight || null,
         height: profile.height || null,
-        timeWaiting: "Just now",
-        timeWaitingMinutes: 0,
+        timeWaiting: null,
+        timeWaitingMinutes: null,
         inQueue: true,
         status: "Ready for Consult",
         triage: triageRecord

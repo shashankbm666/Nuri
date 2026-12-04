@@ -3,14 +3,12 @@ import { useNavigate } from "react-router-dom";
 import Sidebar from "../components/Sidebar";
 import Header from "../components/Header";
 import PatientProfile from "../components/PatientProfile";
-import VitalsGrid from "../components/VitalsGrid";
 import SymptomSurvey from "../components/SymptomSurvey";
 import PatientOnboardingModal, { generatePatientId } from "../components/PatientOnboardingModal";
 import { getLatestVitalsForPatient } from "../services/vitalsService";
-import { getPatientTriageSurvey } from "../services/triageService";
 import { useAuth } from "../auth/AuthProvider";
 import { useOpd } from "../context/OpdContext";
-import { ClipboardList, CheckCircle2, ChevronRight, Loader2, MapPin, AlertCircle, Bot } from "lucide-react";
+import { ChevronRight, Loader2, MapPin, AlertCircle, Bot } from "lucide-react";
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
 
@@ -22,6 +20,8 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
 
   const [activeTab, setActiveTab] = useState("dashboard");
   const [mobileOpen, setMobileOpen] = useState(false);
+  // shortcut: dev-only mock reading toggle for UI preview without hardware/DB; remove before prod
+  const [mockReadingOn, setMockReadingOn] = useState(false);
 
   // Patient profile — null until backend check resolves
   const [patient, setPatient] = useState(null);
@@ -300,21 +300,28 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
 
   // Poll database for live vitals readings recorded by ESP32 / Robot
   useEffect(() => {
+    let active = true;
+    let sequence = 0;
+    setDbReading(null);
     if (!patient?.auth0Sub) return;
 
     const fetchPatientReadings = async () => {
+      const request = ++sequence;
       try {
         const res = await fetch(`${BACKEND_URL}/api/patients/${encodeURIComponent(patient.auth0Sub)}/readings?limit=1`);
         if (res.ok) {
           const json = await res.json();
+          if (!active || request !== sequence) return;
+          setDbReading(null);
           if (json.data && json.data.length > 0) {
             const r = json.data[0];
             const date = new Date(r.timestamp);
             setDbReading({
+              auth0Sub: patient.auth0Sub,
               heartRate: Math.round(r.heart_rate),
               spO2: Math.round(r.spo2),
               temperature: parseFloat(r.temperature).toFixed(1),
-              syncedAgoText: "Recorded " + date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              syncedAgoText: "Recorded " + date.toLocaleString(),
               timestamp: date.toISOString(),
             });
           }
@@ -326,10 +333,19 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
 
     fetchPatientReadings();
     const interval = setInterval(fetchPatientReadings, 5000);
-    return () => clearInterval(interval);
+    return () => { active = false; clearInterval(interval); };
   }, [patient?.auth0Sub]);
 
-  const latestReading = dbReading || (patient ? getLatestVitalsForPatient(patient.patientId) : null);
+  const mockReading = mockReadingOn
+    ? {
+        hr: 78,
+        spo2: 98,
+        temp: "36.8",
+        syncedAgoText: "Mock reading • Just now",
+      }
+    : null;
+
+  const latestReading = mockReading || (dbReading?.auth0Sub === patient?.auth0Sub ? dbReading : null);
 
   const handleLogout = () => {
     if (logout) logout();
@@ -348,9 +364,22 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
     );
   }
 
+  const cardClass = darkMode
+    ? "rounded-2xl bg-[#182231] border border-[#253247]"
+    : "rounded-2xl bg-white border border-[#E2E8F0] shadow-2xs";
+
+  const primaryBtnClass =
+    "px-4 py-2.5 rounded-xl bg-[#1854CF] hover:bg-[#1446B0] text-white dark:bg-[#8AB4FF] dark:hover:bg-[#76A5FB] dark:text-[#101722] text-xs font-semibold transition-colors cursor-pointer";
+
+  const hrValue = latestReading?.hr ?? latestReading?.heartRate ?? "--";
+  const spo2Value = latestReading?.spo2 ?? latestReading?.spO2 ?? "--";
+  const tempValue = latestReading?.temp ?? latestReading?.temperature ?? "--";
+
   return (
-    <div className={`min-h-screen transition-colors duration-300 flex ${
-      darkMode ? "dark bg-black text-zinc-100" : "bg-[#fbfbfd] text-slate-800"
+    <div className={`min-h-screen transition-colors flex ${
+      darkMode
+        ? "dark bg-[#101722] text-[#F2F5FA]"
+        : "bg-[#F5F7FA] text-[#172334]"
     }`}>
       {/* Onboarding Modal — shown only on first login */}
       {showOnboarding && (
@@ -368,7 +397,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
         onLogout={handleLogout}
       />
 
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-56">
         <Header
           patient={patient}
           darkMode={darkMode}
@@ -377,197 +406,267 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
           onSwitchRole={handleLogout}
           sensorConnected={true}
           lastSyncedText={latestReading ? latestReading.syncedAgoText : "No reading on file"}
+          devAction={
+            import.meta.env.DEV ? (
+              <button
+                type="button"
+                onClick={() => setMockReadingOn((v) => !v)}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                  mockReadingOn
+                    ? "bg-[#1854CF] text-white border-[#1854CF] dark:bg-[#8AB4FF] dark:text-[#101722] dark:border-[#8AB4FF]"
+                    : "bg-white dark:bg-[#182231] border-[#E2E8F0] dark:border-[#253247] text-[#465569] dark:text-[#AAB7C8] hover:text-[#172334] dark:hover:text-[#F2F5FA]"
+                }`}
+              >
+                {mockReadingOn ? "Dev: Mock On" : "Dev: Mock Reading"}
+              </button>
+            ) : null
+          }
         />
 
-        <main className="p-4 sm:p-6 md:p-8 max-w-4xl w-full mx-auto space-y-6 flex-1">
+        <main className="px-4 sm:px-8 py-6 max-w-6xl w-full mx-auto space-y-5 flex-1">
           {activeTab === "dashboard" ? (
-            <>
-              <PatientProfile patient={patient} />
-
-              {/* ══════════ SEAT ASSIGNMENT CARD (most prominent element) ══════════ */}
-              {seatLoading ? (
-                <div className={`rounded-2xl p-5 border flex items-center gap-3 ${
-                  darkMode ? "bg-zinc-900/80 border-zinc-800" : "bg-white border-slate-200/90 shadow-2xs"
-                }`}>
-                  <Loader2 className="w-5 h-5 animate-spin text-indigo-500 shrink-0" />
-                  <p className="text-sm text-slate-600 dark:text-zinc-400">Assigning your seat…</p>
-                </div>
-              ) : seatInfo ? (
-                /* ── Seat Assigned ── */
-                <div className={`rounded-2xl overflow-hidden border ${
-                  darkMode ? "border-indigo-800/50" : "border-indigo-200"
-                }`}>
-                  {/* Top accent bar */}
-                  <div className="h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-indigo-400" />
-
-                  <div className={`p-5 sm:p-6 flex flex-col sm:flex-row items-center sm:items-start gap-5 ${
-                    darkMode ? "bg-indigo-950/30" : "bg-indigo-50/60"
-                  }`}>
-                    {/* Giant seat number badge */}
-                    <div className="flex-shrink-0 flex flex-col items-center gap-1">
-                      <div className="w-24 h-24 rounded-3xl bg-indigo-600 shadow-lg shadow-indigo-500/30 flex flex-col items-center justify-center">
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-indigo-300 mb-0.5">Seat</span>
-                        <span className="text-5xl font-black text-white leading-none tracking-tight">{seatInfo.seat}</span>
-                      </div>
-                      {/* Live pulsing indicator */}
-                      <div className="flex items-center gap-1.5 mt-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse" />
-                        <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wide">Assigned</span>
-                      </div>
-                    </div>
-
-                    {/* Info block */}
-                    <div className="flex-1 text-center sm:text-left">
-                      <h3 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white mb-1">
-                        Your assigned seat is{" "}
-                        <span className="text-indigo-600 dark:text-indigo-400">{seatInfo.seat}</span>
-                      </h3>
-                      <p className="text-sm text-slate-500 dark:text-zinc-400">
-                        Please proceed to seat <strong className="text-slate-700 dark:text-zinc-200">{seatInfo.seat}</strong> in the waiting area. NURI will navigate to your seat, collect your vitals, and return automatically.
-                      </p>
-
-                      {/* Status pills / Call Robot button */}
-                      <div className="mt-3 flex flex-wrap gap-2 justify-center sm:justify-start">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-700/50 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+            <div className="space-y-5">
+              {/* 1. First Card: Clear Next Step (Survey / Seat & Robot Dispatch) */}
+              <div className={`${cardClass} p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}>
+                {seatLoading ? (
+                  <div className="flex items-center gap-3">
+                    <Loader2 className="w-5 h-5 animate-spin text-[#1854CF] dark:text-[#8AB4FF] shrink-0" />
+                    <p className="text-sm font-medium">Assigning your waiting seat…</p>
+                  </div>
+                ) : seatInfo ? (
+                  <>
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-[#465569] dark:text-[#AAB7C8]">
+                          Next Step
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1854CF]/10 text-[#1854CF] dark:bg-[#8AB4FF]/15 dark:text-[#8AB4FF] text-xs font-semibold">
                           <MapPin className="w-3 h-3" /> Seat {seatInfo.seat}
                         </span>
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-400">
-                          ID: {patient?.patientId}
-                        </span>
                       </div>
+                      <h2 className="text-base sm:text-lg font-semibold text-[#172334] dark:text-[#F2F5FA]">
+                        {seatInfo.job_status === "complete"
+                          ? "Vitals collected"
+                          : seatInfo.job_status === "pending" || seatInfo.job_status === "in_progress"
+                            ? `NURI is on its way to Seat ${seatInfo.seat}`
+                            : `Take Seat ${seatInfo.seat} and call NURI`}
+                      </h2>
+                      <p className="text-xs text-[#465569] dark:text-[#AAB7C8]">
+                        {seatInfo.job_status === "complete"
+                          ? "Your doctor can now review your readings."
+                          : seatInfo.job_status === "pending" || seatInfo.job_status === "in_progress"
+                            ? "Please stay seated while the station arrives to take your vitals."
+                            : "Once seated, tap the button to start your pre-consultation vitals scan."}
+                      </p>
+                    </div>
 
-                      {/* ── "Call NURI Robot" CTA — shown only when waiting_dispatch ── */}
+                    <div className="shrink-0">
                       {(!seatInfo.job_status || seatInfo.job_status === "waiting_dispatch") && (
                         <button
                           onClick={handleDispatchRobot}
                           disabled={dispatching}
-                          className="mt-4 w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 disabled:opacity-60 text-white font-semibold text-sm shadow-lg shadow-indigo-500/30 transition-all duration-200"
+                          className={`${primaryBtnClass} inline-flex items-center gap-2 disabled:opacity-60`}
                         >
-                          {dispatching ? (
-                            <>
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                              Calling NURI…
-                            </>
-                          ) : (
-                            <>
-                              <Bot className="w-4 h-4" />
-                              I am seated — Call NURI Robot to Seat {seatInfo.seat}
-                            </>
-                          )}
+                          {dispatching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bot className="w-4 h-4" />}
+                          <span>{dispatching ? "Calling NURI…" : "Call NURI to Take Reading"}</span>
                         </button>
                       )}
 
-                      {/* ── Robot dispatched / en route pill + cancel ── */}
                       {(seatInfo.job_status === "pending" || seatInfo.job_status === "in_progress") && (
-                        <div className="mt-4 flex flex-wrap items-center gap-3">
-                          <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-violet-100 dark:bg-violet-900/30 border border-violet-200 dark:border-violet-700/50 text-sm font-semibold text-violet-700 dark:text-violet-300">
-                            <Bot className="w-4 h-4" />
-                            <span className="w-1.5 h-1.5 rounded-full bg-violet-500 animate-pulse" />
-                            NURI is on its way to Seat {seatInfo.seat}…
-                          </div>
-                          <button
-                            onClick={handleCancelRobot}
-                            disabled={cancelling}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-300 dark:border-red-800 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 active:scale-95 disabled:opacity-50 transition-all duration-150"
-                          >
-                            {cancelling ? <Loader2 className="w-3 h-3 animate-spin" /> : "✕"}
-                            {cancelling ? "Recalling…" : "Cancel / Recall Robot"}
-                          </button>
-                        </div>
+                        <button
+                          onClick={handleCancelRobot}
+                          disabled={cancelling}
+                          className="px-4 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#253247] text-xs font-semibold text-[#172334] dark:text-[#F2F5FA] hover:bg-[#F5F7FA] dark:hover:bg-[#101722] transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          {cancelling ? "Recalling…" : "Cancel / Recall Robot"}
+                        </button>
                       )}
-
-                      {/* ── Vitals collected pill ── */}
-                      {seatInfo.job_status === "complete" && (
-                        <div className="mt-4 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-100 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700/50 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
-                          <CheckCircle2 className="w-4 h-4" />
-                          Vitals collected — check results below
-                        </div>
-                      )}
-
                     </div>
-                  </div>
-                </div>
-              ) : seatError ? (
-                /* ── Seat Error ── */
-                <div className={`rounded-2xl p-4 border flex items-start gap-3 ${
-                  darkMode ? "bg-zinc-900/80 border-amber-800/40" : "bg-amber-50 border-amber-200"
-                }`}>
-                  <AlertCircle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-semibold text-amber-700 dark:text-amber-400">Seat Assignment Unavailable</p>
-                    <p className="text-xs text-amber-600 dark:text-amber-500 mt-0.5">{seatError}</p>
-                  </div>
-                </div>
-              ) : triageRecord ? (
-                /* ── Survey done but no seat yet (shouldn't normally happen) ── */
-                <div className={`rounded-2xl p-4 border flex items-center gap-3 ${
-                  darkMode ? "bg-zinc-900/80 border-zinc-700" : "bg-slate-50 border-slate-200"
-                }`}>
-                  <Loader2 className="w-4 h-4 text-slate-400 animate-spin shrink-0" />
-                  <p className="text-xs text-slate-500 dark:text-zinc-400">Seat assignment pending… Please wait or inform front desk.</p>
-                </div>
-              ) : null}
-
-              {/* Symptom Survey Status Card */}
-              <div className={`rounded-2xl p-4 sm:p-5 border transition-all ${
-                darkMode ? "bg-zinc-900/80 border-zinc-800" : "bg-white border-slate-200/90 shadow-2xs"
-              }`}>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start sm:items-center gap-3">
-                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                      triageRecord
-                        ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40"
-                        : "bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300"
-                    }`}>
-                      {triageRecord ? <CheckCircle2 className="w-5 h-5" /> : <ClipboardList className="w-5 h-5" />}
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
-                        {triageRecord ? "Symptom Survey Recorded" : "Pre-Consultation Symptom Survey"}
-                      </h4>
-                      <p className="text-xs text-slate-400 dark:text-zinc-500 mt-0.5">
+                  </>
+                ) : (
+                  <>
+                    <div className="space-y-1">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-[#465569] dark:text-[#AAB7C8]">
+                        Next Step
+                      </span>
+                      <h2 className="text-base sm:text-lg font-semibold text-[#172334] dark:text-[#F2F5FA]">
+                        {triageRecord ? "Symptom Survey Recorded" : "Complete Symptom Survey"}
+                      </h2>
+                      <p className="text-xs text-[#465569] dark:text-[#AAB7C8]">
                         {triageRecord
-                          ? `Primary concern: ${triageRecord.chiefComplaint} • Recorded ${triageRecord.submittedAt}`
-                          : "Complete a 4-step health screening to assist your OPD physician"}
+                          ? `Reported concern: ${triageRecord.chiefComplaint}`
+                          : "Tell us how you’re feeling to receive your seat assignment and vitals check."}
                       </p>
                     </div>
-                  </div>
 
-                  <button
-                    onClick={() => setActiveTab("survey")}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 self-start sm:self-auto cursor-pointer ${
-                      triageRecord
-                        ? "bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700"
-                        : "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:bg-slate-800 dark:hover:bg-white shadow-2xs"
-                    }`}
-                  >
-                    <span>{triageRecord ? "Review / Update Survey" : "Start Survey"}</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                    <button
+                      onClick={() => setActiveTab("survey")}
+                      className={`${primaryBtnClass} inline-flex items-center gap-1.5 shrink-0`}
+                    >
+                      <span>{triageRecord ? "Review / Update Survey" : "Start Symptom Survey"}</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
               </div>
 
-              <VitalsGrid latestReading={latestReading} />
-            </>
+              {/* Seat Error Banner if any */}
+              {seatError && (
+                <div className={`rounded-xl p-4 border flex items-start gap-3 ${
+                  darkMode ? "bg-[#182231] border-amber-800/50" : "bg-amber-50 border-amber-200"
+                }`}>
+                  <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Seat Assignment Unavailable</p>
+                    <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">{seatError}</p>
+                  </div>
+                </div>
+              )}
+
+              {/* 2. Vitals Cards (neutral "Not measured yet" when no data; no decorative traces) */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {[
+                  { label: "Heart Rate", value: hrValue, unit: "bpm", range: "Normal: 60–100 bpm" },
+                  { label: "Blood Oxygen", value: spo2Value, unit: "%", range: "Normal: ≥ 95%" },
+                  { label: "Temperature", value: tempValue, unit: "°C", range: "Normal: 36.1–37.2 °C" },
+                ].map((vital) => (
+                  <div key={vital.label} className={`${cardClass} p-5 flex flex-col justify-between`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-[#172334] dark:text-[#F2F5FA]">{vital.label}</span>
+                      <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium ${
+                        latestReading
+                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                          : "bg-[#F5F7FA] text-[#465569] dark:bg-[#101722] dark:text-[#AAB7C8]"
+                      }`}>
+                        {latestReading ? "Recorded" : "Not measured yet"}
+                      </span>
+                    </div>
+
+                    <div className="mt-4 flex items-baseline gap-1.5">
+                      <span className="text-3xl font-semibold tracking-tight text-[#172334] dark:text-[#F2F5FA]">
+                        {vital.value}
+                      </span>
+                      <span className="text-xs font-medium text-[#465569] dark:text-[#AAB7C8]">{vital.unit}</span>
+                    </div>
+
+                    <p className="text-xs text-[#465569] dark:text-[#AAB7C8] mt-3">{vital.range}</p>
+                  </div>
+                ))}
+              </div>
+
+              {/* 3. Bottom Row: Patient Profile + Quiet Empty State or Recent Readings */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                <div className="lg:col-span-7">
+                  <PatientProfile patient={patient} />
+                </div>
+
+                <div className={`${cardClass} p-5 lg:col-span-5 flex flex-col justify-between`}>
+                  {latestReading ? (
+                    <>
+                      <div className="flex items-center justify-between mb-3">
+                        <h3 className="text-sm font-semibold text-[#172334] dark:text-[#F2F5FA]">
+                          Recent Readings
+                        </h3>
+                        <span className="text-xs text-[#465569] dark:text-[#AAB7C8]">
+                          {latestReading.syncedAgoText || "Synced"}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2.5 text-center my-auto">
+                        <div className="p-3 rounded-xl bg-[#F5F7FA] dark:bg-[#101722] border border-[#E2E8F0] dark:border-[#253247]">
+                          <div className="text-[11px] text-[#465569] dark:text-[#AAB7C8]">HR</div>
+                          <div className="text-sm font-semibold text-[#172334] dark:text-[#F2F5FA] mt-0.5">{hrValue} bpm</div>
+                        </div>
+                        <div className="p-3 rounded-xl bg-[#F5F7FA] dark:bg-[#101722] border border-[#E2E8F0] dark:border-[#253247]">
+                          <div className="text-[11px] text-[#465569] dark:text-[#AAB7C8]">SpO₂</div>
+                          <div className="text-sm font-semibold text-[#172334] dark:text-[#F2F5FA] mt-0.5">{spo2Value}%</div>
+                        </div>
+                        <div className="p-3 rounded-xl bg-[#F5F7FA] dark:bg-[#101722] border border-[#E2E8F0] dark:border-[#253247]">
+                          <div className="text-[11px] text-[#465569] dark:text-[#AAB7C8]">Temp</div>
+                          <div className="text-sm font-semibold text-[#172334] dark:text-[#F2F5FA] mt-0.5">{tempValue}°C</div>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="my-auto text-center py-6 px-3 space-y-1.5">
+                      <h3 className="text-sm font-semibold text-[#172334] dark:text-[#F2F5FA]">
+                        No readings yet
+                      </h3>
+                      <p className="text-xs text-[#465569] dark:text-[#AAB7C8] leading-relaxed">
+                        Your latest recorded vitals will appear here after a Nuri scan.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           ) : activeTab === "survey" ? (
             <SymptomSurvey
               patientId={patient?.patientId}
               onComplete={handleSurveyComplete}
               onCancel={() => setActiveTab("dashboard")}
             />
-          ) : (
-            <div className={`rounded-2xl p-12 text-center border ${
+          ) : activeTab === "contact" ? (
+            <div className={`rounded-2xl p-8 sm:p-10 border max-w-xl mx-auto ${
               darkMode ? "bg-zinc-900 border-zinc-800 text-zinc-300" : "bg-white border-slate-200 text-slate-600"
             }`}>
-              <h3 className="text-lg font-semibold text-slate-900 dark:text-white capitalize mb-2">
-                {activeTab.replace("-", " ")}
+              <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">
+                Contact OPD Support
               </h3>
-              <p className="text-xs text-slate-400 dark:text-zinc-500 max-w-sm mx-auto">
-                Reports and appointment details will be available post-consultation once your OPD physician review is complete.
+              <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed mb-5">
+                Use this channel for help with check-in, seat assignment, or the vitals station.
               </p>
+              <div className="space-y-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/70 border border-slate-200/70 dark:border-zinc-700/60">
+                  <p className="font-semibold text-slate-900 dark:text-white">OPD Front Desk & Triage Station</p>
+                  <p className="text-slate-500 dark:text-zinc-400 mt-1">Ask the on-duty nursing or reception desk in the waiting area for immediate assistance.</p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/70 border border-slate-200/70 dark:border-zinc-700/60">
+                  <p className="font-semibold text-slate-900 dark:text-white">Technical Support</p>
+                  <p className="text-slate-500 dark:text-zinc-400 mt-1">Email: <span className="font-medium text-slate-700 dark:text-zinc-200">support@nuri-station.local</span> (prototype support placeholder)</p>
+                </div>
+                <p className="text-[11px] text-amber-700 dark:text-amber-300 pt-1">
+                  For urgent or worsening symptoms, notify OPD staff immediately or call local emergency services.
+                </p>
+              </div>
               <button
                 onClick={() => setActiveTab("dashboard")}
-                className="mt-5 px-4 py-2 bg-slate-900 text-white dark:bg-white dark:text-zinc-900 rounded-xl text-xs font-medium cursor-pointer"
+                className="mt-6 px-4 py-2 bg-slate-900 text-white dark:bg-white dark:text-zinc-900 rounded-xl text-xs font-medium cursor-pointer"
+              >
+                Return to Dashboard
+              </button>
+            </div>
+          ) : (
+            <div className={`rounded-2xl p-8 sm:p-10 border max-w-xl mx-auto ${
+              darkMode ? "bg-zinc-900 border-zinc-800 text-zinc-300" : "bg-white border-slate-200 text-slate-600"
+            }`}>
+              <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">
+                Settings
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-zinc-400 mb-5">
+                Manage your display preferences for this station.
+              </p>
+              <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-zinc-800/70 border border-slate-200/70 dark:border-zinc-700/60">
+                <div>
+                  <p className="text-sm font-medium text-slate-900 dark:text-white">Dark Mode</p>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">Saved automatically on this device</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={darkMode}
+                  onClick={() => setDarkMode((prev) => !prev)}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    darkMode
+                      ? "bg-white text-zinc-900"
+                      : "bg-slate-900 text-white"
+                  }`}
+                >
+                  {darkMode ? "On" : "Off"}
+                </button>
+              </div>
+              <button
+                onClick={() => setActiveTab("dashboard")}
+                className="mt-6 px-4 py-2 bg-slate-900 text-white dark:bg-white dark:text-zinc-900 rounded-xl text-xs font-medium cursor-pointer"
               >
                 Return to Dashboard
               </button>
@@ -575,8 +674,8 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
           )}
         </main>
 
-        <footer className="px-6 py-4 text-center text-xs text-slate-400 dark:text-zinc-600 border-t border-slate-100 dark:border-zinc-900">
-          Nuri Telemetry Systems • Outpatient Pre-Consultation Station • Auth0 Secured • HIPAA Compliant
+        <footer className="px-6 py-4 text-center text-xs text-[#465569] dark:text-[#AAB7C8] border-t border-[#E2E8F0] dark:border-[#253247]">
+          Nuri • Pre-Consultation Prototype
         </footer>
       </div>
     </div>

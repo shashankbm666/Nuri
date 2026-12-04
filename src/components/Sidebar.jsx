@@ -1,7 +1,6 @@
 import React from "react";
 import {
   LayoutDashboard,
-  Calendar,
   FileText,
   PhoneCall,
   Settings,
@@ -18,14 +17,17 @@ export default function Sidebar({
   setMobileOpen,
   onLogout
 }) {
-  const navItems = [
+  const topNavItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { id: "survey", label: "Symptom Survey", icon: FileText },
-    { id: "appointments", label: "Appointments", icon: Calendar },
-    { id: "reports", label: "Medical Reports", icon: FileText },
+  ];
+
+  const bottomNavItems = [
     { id: "contact", label: "Contact Us", icon: PhoneCall },
     { id: "settings", label: "Settings", icon: Settings },
   ];
+
+  const navItems = [...topNavItems, ...bottomNavItems];
 
   const handleNavClick = (id) => {
     setActiveTab(id);
@@ -33,19 +35,19 @@ export default function Sidebar({
   };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white dark:bg-zinc-950 border-r border-slate-200/80 dark:border-zinc-800/80 text-slate-700 dark:text-zinc-300 transition-colors duration-300">
-      {/* Brand Header: Solid color, no gradients, no "PRO" badge */}
-      <div className="p-6 border-b border-slate-100 dark:border-zinc-800/80 flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-3 group">
-          <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-zinc-900 flex items-center justify-center font-bold">
+    <div className="flex flex-col h-full bg-white dark:bg-[#182231] border-r border-[#E2E8F0] dark:border-[#253247] text-[#172334] dark:text-[#F2F5FA] transition-colors">
+      {/* Brand Header */}
+      <div className="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#253247] flex items-center justify-between">
+        <Link to="/" className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-[#1854CF] dark:bg-[#8AB4FF] text-white dark:text-[#101722] flex items-center justify-center font-bold">
             <HeartPulse className="w-4 h-4" />
           </div>
           <div>
-            <span className="font-semibold text-base text-slate-900 dark:text-white tracking-tight">
+            <span className="font-semibold text-sm text-[#172334] dark:text-[#F2F5FA] tracking-tight block leading-tight">
               Nuri
             </span>
-            <p className="text-[11px] text-slate-400 dark:text-zinc-500 font-normal">
-              Patient Vitals Station
+            <p className="text-[11px] text-[#465569] dark:text-[#AAB7C8]">
+              Vitals Station
             </p>
           </div>
         </Link>
@@ -53,15 +55,15 @@ export default function Sidebar({
         {/* Mobile close button */}
         <button
           onClick={() => setMobileOpen(false)}
-          className="lg:hidden p-1 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 rounded-lg"
+          className="lg:hidden p-1 text-[#465569] hover:text-[#172334] dark:text-[#AAB7C8] dark:hover:text-[#F2F5FA] rounded-lg"
           aria-label="Close navigation"
         >
           <X className="w-5 h-5" />
         </button>
       </div>
 
-      {/* Navigation List: Clean, quiet, solid active highlight */}
-      <div className="flex-1 px-3 py-6 space-y-1 overflow-y-auto">
+      {/* Navigation List: Linear-style blue-tinted active row with label in both themes */}
+      <nav aria-label="Primary navigation" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -69,42 +71,42 @@ export default function Sidebar({
             <button
               key={item.id}
               onClick={() => handleNavClick(item.id)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+              aria-current={isActive ? "page" : undefined}
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
                 isActive
-                  ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold"
-                  : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-900 hover:text-slate-900 dark:hover:text-white"
+                  ? "bg-[#1854CF]/10 text-[#1854CF] dark:bg-[#8AB4FF]/15 dark:text-[#8AB4FF] font-semibold"
+                  : "text-[#465569] dark:text-[#AAB7C8] hover:bg-[#F5F7FA] dark:hover:bg-[#101722]/60 hover:text-[#172334] dark:hover:text-[#F2F5FA]"
               }`}
             >
-              <Icon className={`w-4 h-4 ${isActive ? "text-white dark:text-zinc-900" : "text-slate-400 dark:text-zinc-500"}`} />
+              <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-[#1854CF] dark:text-[#8AB4FF]" : "text-[#465569] dark:text-[#AAB7C8]"}`} />
               <span>{item.label}</span>
             </button>
           );
         })}
-      </div>
+      </nav>
 
-      {/* Bottom Area: Muted Switch Role / Logout and Compliance Note */}
-      <div className="p-4 border-t border-slate-100 dark:border-zinc-800/80 space-y-3">
+      {/* Bottom Area */}
+      <div className="p-3 border-t border-[#E2E8F0] dark:border-[#253247] space-y-2">
         {onLogout ? (
           <button
             onClick={onLogout}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-900 transition cursor-pointer"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#465569] dark:text-[#AAB7C8] hover:text-[#172334] dark:hover:text-[#F2F5FA] hover:bg-[#F5F7FA] dark:hover:bg-[#101722]/60 transition-colors cursor-pointer"
           >
-            <LogOut className="w-3.5 h-3.5" />
+            <LogOut className="w-4 h-4" />
             <span>Exit / Logout</span>
           </button>
         ) : (
           <Link
             to="/"
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-900 transition"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#465569] dark:text-[#AAB7C8] hover:text-[#172334] dark:hover:text-[#F2F5FA] hover:bg-[#F5F7FA] dark:hover:bg-[#101722]/60 transition-colors"
           >
-            <LogOut className="w-3.5 h-3.5" />
+            <LogOut className="w-4 h-4" />
             <span>Exit / Switch User</span>
           </Link>
         )}
 
-        {/* Quiet compliance text (no loud badges) */}
-        <div className="text-[11px] text-slate-400 dark:text-zinc-500 text-center leading-tight">
-          HIPAA Compliant • 256-Bit Encrypted
+        <div className="px-3 text-[11px] text-[#465569] dark:text-[#AAB7C8]">
+          Pre-Consultation Prototype
         </div>
       </div>
     </div>
@@ -112,8 +114,8 @@ export default function Sidebar({
 
   return (
     <>
-      {/* Desktop fixed sidebar */}
-      <aside className="hidden lg:flex w-64 flex-col fixed inset-y-0 left-0 z-30">
+      {/* Desktop Linear-style flat sidebar */}
+      <aside className="hidden lg:block w-56 fixed inset-y-0 left-0 z-30">
         {sidebarContent}
       </aside>
 
