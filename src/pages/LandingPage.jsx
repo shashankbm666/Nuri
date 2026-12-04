@@ -19,9 +19,18 @@ export default function LandingPage({ darkMode, setDarkMode }) {
   };
 
   return (
-    <div className={`min-h-screen transition-colors duration-300 flex flex-col justify-between p-4 sm:p-6 md:p-10 ${
-      darkMode ? "dark bg-black text-zinc-100" : "bg-[#fbfbfd] text-slate-800"
-    }`}>
+    <div
+      className={`min-h-screen transition-colors flex flex-col justify-between p-4 sm:p-6 md:p-10 ${
+        darkMode
+          ? "dark bg-[#101722] text-[#F2F5FA]"
+          : "bg-[#F5F7FA] text-[#172334]"
+      }`}
+      style={{
+        backgroundImage: darkMode
+          ? "radial-gradient(circle at 50% 0%, rgba(138, 180, 255, 0.08), transparent 60%)"
+          : "radial-gradient(circle at 50% 0%, rgba(24, 84, 207, 0.06), transparent 60%)",
+      }}
+    >
       {/* Doctor password gate modal */}
       {showDoctorModal && (
         <DoctorPasswordModal
@@ -37,105 +46,96 @@ export default function LandingPage({ darkMode, setDarkMode }) {
       {/* Top Header */}
       <div className="w-full max-w-4xl mx-auto flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-zinc-900 flex items-center justify-center font-bold">
+          <div className="w-8 h-8 rounded-lg bg-[#1854CF] dark:bg-[#8AB4FF] text-white dark:text-[#101722] flex items-center justify-center">
             <HeartPulse className="w-4 h-4" />
           </div>
-          <span className="font-semibold text-base text-slate-900 dark:text-white tracking-tight">
+          <span className="font-semibold text-base text-[#172334] dark:text-[#F2F5FA] tracking-tight">
             Nuri
           </span>
         </div>
         <ThemeToggle darkMode={darkMode} setDarkMode={setDarkMode} variant="button" />
       </div>
 
-      {/* Main Centered Card */}
-      <div className="w-full max-w-xl mx-auto my-auto py-8">
-        <div className={`rounded-2xl p-6 sm:p-10 border transition-all duration-300 ${
+      {/* Centered flat card */}
+      <div className="w-full max-w-[420px] mx-auto my-auto py-8">
+        <div className={`rounded-2xl p-7 sm:p-8 border transition-colors ${
           darkMode
-            ? "bg-zinc-900/90 border-zinc-800 shadow-[0_1px_3px_rgba(0,0,0,0.4)] text-zinc-100"
-            : "bg-white border-slate-200/90 shadow-[0_1px_3px_rgba(0,0,0,0.04)] text-slate-800"
+            ? "bg-[#182231] border-[#253247]"
+            : "bg-white border-[#E2E8F0] shadow-xs"
         }`}>
-          <div className="text-center mb-8">
-            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
-              Nuri Telemetry Station
+          <div className="text-center mb-6">
+            <h1 className="text-2xl font-semibold tracking-tight text-[#172334] dark:text-[#F2F5FA]">
+              Nuri
             </h1>
-            <p className="text-xs sm:text-sm text-slate-400 dark:text-zinc-400 mt-2 max-w-sm mx-auto font-normal">
-              Select your role to access the outpatient telemetry system
+            <p className="text-xs sm:text-sm text-[#465569] dark:text-[#AAB7C8] mt-2 leading-relaxed">
+              Check in for your visit, tell us how you’re feeling, and get your seat assignment.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Patient Option */}
-            <button
-              onClick={handlePatientClick}
-              className={`group text-left rounded-xl p-5 border transition-all duration-200 cursor-pointer flex flex-col justify-between ${
-                darkMode
-                  ? "bg-zinc-800/50 border-zinc-700/60 hover:bg-zinc-800 hover:border-zinc-500"
-                  : "bg-slate-50/70 border-slate-200/80 hover:bg-slate-100/80 hover:border-slate-300"
-              }`}
-            >
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-10 h-10 rounded-lg bg-slate-200/70 dark:bg-zinc-700/60 text-slate-800 dark:text-zinc-200 flex items-center justify-center font-bold">
+          <div className="space-y-3">
+            {/* Primary Action: Patient check-in */}
+            <div>
+              <button
+                onClick={handlePatientClick}
+                className="w-full group text-left rounded-xl px-4 py-3.5 bg-[#1854CF] hover:bg-[#1446B0] text-white dark:bg-[#8AB4FF] dark:hover:bg-[#76A5FB] dark:text-[#101722] transition-colors cursor-pointer flex items-center gap-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1854CF] dark:focus-visible:ring-[#8AB4FF] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#182231]"
+              >
+                <div className="w-9 h-9 rounded-lg bg-white/15 dark:bg-[#101722]/10 flex items-center justify-center shrink-0">
                   {isAuthenticated && user?.picture ? (
                     <img src={user.picture} alt="Profile" className="w-full h-full rounded-lg object-cover" />
                   ) : (
-                    <User className="w-5 h-5" />
+                    <User className="w-4 h-4" />
                   )}
                 </div>
-                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-              <div>
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">I'm a Patient</h3>
-                  {isAuthenticated && (
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-0.5">
-                      <CheckCircle2 className="w-3 h-3" /> Logged In
-                    </span>
-                  )}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold">Patient check-in</span>
+                    {isAuthenticated && (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    )}
+                  </div>
+                  <p className="text-xs opacity-90 truncate">
+                    {isAuthenticated ? `Continue as ${user?.name || "Patient"}` : "Start check-in"}
+                  </p>
                 </div>
-                <p className="text-xs text-slate-400 dark:text-zinc-400 mt-1 font-normal leading-relaxed">
-                  {isAuthenticated
-                    ? `Continue as ${user?.name || "Patient"}`
-                    : "Auth0 Login / Signup before consultation check-in"}
+                <ArrowRight className="w-4 h-4 opacity-90 group-hover:translate-x-0.5 transition-transform shrink-0" />
+              </button>
+              {!isAuthenticated && (
+                <p className="text-[11px] text-[#465569] dark:text-[#AAB7C8] text-center mt-1.5">
+                  Sign-in required to start your visit
                 </p>
-              </div>
-            </button>
+              )}
+            </div>
 
-            {/* Doctor Option — opens password gate modal */}
+            {/* Quieter Secondary Action: Doctor sign-in */}
             <button
               onClick={() => setShowDoctorModal(true)}
-              className={`group text-left rounded-xl p-5 border transition-all duration-200 cursor-pointer flex flex-col justify-between ${
+              className={`w-full group text-left rounded-xl px-4 py-3 border transition-colors cursor-pointer flex items-center gap-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1854CF] dark:focus-visible:ring-[#8AB4FF] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#182231] ${
                 darkMode
-                  ? "bg-zinc-800/50 border-zinc-700/60 hover:bg-zinc-800 hover:border-zinc-500"
-                  : "bg-slate-50/70 border-slate-200/80 hover:bg-slate-100/80 hover:border-slate-300"
+                  ? "bg-transparent border-[#253247] hover:bg-[#101722]/50 text-[#F2F5FA]"
+                  : "bg-transparent border-[#E2E8F0] hover:bg-[#F5F7FA] text-[#172334]"
               }`}
             >
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-10 h-10 rounded-lg bg-slate-200/70 dark:bg-zinc-700/60 text-slate-800 dark:text-zinc-200 flex items-center justify-center">
-                  <Stethoscope className="w-5 h-5" />
-                </div>
-                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+              <div className="w-8 h-8 rounded-lg bg-[#F5F7FA] dark:bg-[#101722] text-[#465569] dark:text-[#AAB7C8] flex items-center justify-center shrink-0">
+                <Stethoscope className="w-4 h-4" />
               </div>
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">I'm a Doctor</h3>
-                <p className="text-xs text-slate-400 dark:text-zinc-400 mt-1 font-normal leading-relaxed">
-                  View OPD patient queue and live telemetry records
+              <div className="flex-1 min-w-0">
+                <span className="text-sm font-medium block">Doctor sign-in</span>
+                <p className="text-xs text-[#465569] dark:text-[#AAB7C8] truncate">
+                  Staff workstation
                 </p>
               </div>
+              <ArrowRight className="w-4 h-4 text-[#465569] dark:text-[#AAB7C8] group-hover:translate-x-0.5 transition-transform shrink-0" />
             </button>
           </div>
 
-          <div className="mt-8 pt-5 border-t border-slate-100 dark:border-zinc-800/80 text-center text-xs text-slate-400 dark:text-zinc-500 font-normal flex items-center justify-center gap-1.5">
-            <span>Auth0 Secured</span>
-            <span>•</span>
-            <span>HIPAA Compliant</span>
-            <span>•</span>
-            <span>256-Bit Encrypted</span>
-          </div>
+          <p className="mt-6 pt-4 border-t border-[#E2E8F0] dark:border-[#253247] text-center text-xs text-[#465569] dark:text-[#AAB7C8]">
+            Need help? Ask reception
+          </p>
         </div>
       </div>
 
-      <footer className="w-full max-w-4xl mx-auto text-center text-xs text-slate-400 dark:text-zinc-600 py-2">
-        Nuri Telemetry Systems • Outpatient Pre-Consultation Station
+      <footer className="w-full max-w-4xl mx-auto text-center text-xs font-medium text-[#465569] dark:text-[#AAB7C8] py-2">
+        Prototype
       </footer>
     </div>
   );

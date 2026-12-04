@@ -65,7 +65,14 @@ const RED_FLAG_FULL_QUESTIONS = {
   faintingOrSyncope: "Fainted or syncope sensation"
 };
 
-export default function PatientTriageDetailCard({ surveyData, darkMode }) {
+function formatSurveyTime(raw) {
+  if (!raw) return "Survey submitted";
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return `Survey submitted at ${raw}`;
+  return `Survey submitted at ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+}
+
+export default function PatientTriageDetailCard({ surveyData, darkMode: _darkMode, hidePriority = false }) {
   const [isExpanded, setIsExpanded] = useState(false);
 
   if (!surveyData) {
@@ -93,33 +100,37 @@ export default function PatientTriageDetailCard({ surveyData, darkMode }) {
     : `Severity rated ${surveyData.severityRating}/5`;
 
   return (
-    <div className={`rounded-2xl border transition-all duration-200 ${priorityConfig.bg} ${priorityConfig.border} shadow-xs overflow-hidden`}>
+    <div className="rounded-2xl border transition-all duration-200 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
       {/* ── 1. Default (Collapsed) State — Single Compact Summary Row ── */}
       <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 flex-1 min-w-0">
-          {/* Single Urgency Badge */}
-          <span className={`px-2.5 py-1 rounded-lg text-xs font-bold uppercase tracking-wider ${priorityConfig.badgeBg} shadow-xs shrink-0 self-start sm:self-auto`}>
-            {priorityConfig.badgeText}
-          </span>
+          {!hidePriority && (
+            <span className={`px-2.5 py-1 rounded-lg text-xs font-bold uppercase tracking-wider ${priorityConfig.badgeBg} shadow-xs shrink-0 self-start sm:self-auto`}>
+              {priorityConfig.badgeText}
+            </span>
+          )}
 
-          {/* Inline Chief Complaint & Trigger Reason */}
+          {/* Patient-reported summary */}
           <div className="min-w-0 flex-1">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">
+              Patient-reported summary
+            </div>
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-                Chief Complaint: <span className={priorityConfig.text}>{surveyData.chiefComplaint}</span>
+                {surveyData.chiefComplaint}
               </span>
               <span className="text-xs text-slate-400 dark:text-slate-500 hidden md:inline">•</span>
               <span className="text-xs text-slate-600 dark:text-zinc-300 font-normal">
-                Reason: <strong className={activeRedFlags.length > 0 ? priorityConfig.text : "font-medium text-slate-700 dark:text-zinc-200"}>{reasonText}</strong>
+                {reasonText}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Right Corner: Secondary Timestamp & Expand Toggle */}
+        {/* Right Corner: Formatted Local Timestamp & Expand Toggle */}
         <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-black/5 dark:border-white/5">
-          <span className="text-[11px] text-slate-400 dark:text-slate-500 font-normal">
-            {surveyData.submittedAt}
+          <span className="text-[11px] text-slate-600 dark:text-slate-400 font-normal">
+            {formatSurveyTime(surveyData.submittedAt)}
           </span>
 
           <button
@@ -127,7 +138,7 @@ export default function PatientTriageDetailCard({ surveyData, darkMode }) {
             onClick={() => setIsExpanded(!isExpanded)}
             className="px-2.5 py-1 rounded-lg border border-slate-200/80 dark:border-slate-700/60 bg-white/80 dark:bg-slate-800/80 hover:bg-white dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-zinc-200 transition flex items-center gap-1 cursor-pointer shadow-2xs"
           >
-            <span>{isExpanded ? "Hide Details" : "View Details"}</span>
+            <span>{isExpanded ? "Hide survey" : "View full survey"}</span>
             {isExpanded ? (
               <ChevronUp className="w-3.5 h-3.5 text-slate-500" />
             ) : (
