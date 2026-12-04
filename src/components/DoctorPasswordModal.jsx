@@ -17,11 +17,19 @@ export default function DoctorPasswordModal({ onSuccess, onClose, darkMode }) {
   const [error, setError] = useState("");
   const [shaking, setShaking] = useState(false);
   const inputRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
-  // Auto-focus input when modal opens
+  // Capture trigger element and auto-focus input when modal opens
   useEffect(() => {
-    setTimeout(() => inputRef.current?.focus(), 60);
+    previousFocusRef.current = document.activeElement;
+    const timer = setTimeout(() => inputRef.current?.focus(), 60);
+    return () => clearTimeout(timer);
   }, []);
+
+  const handleClose = () => {
+    onClose();
+    requestAnimationFrame(() => previousFocusRef.current?.focus?.());
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -40,7 +48,7 @@ export default function DoctorPasswordModal({ onSuccess, onClose, darkMode }) {
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === "Escape") onClose();
+    if (e.key === "Escape") handleClose();
   };
 
   return (
@@ -48,11 +56,14 @@ export default function DoctorPasswordModal({ onSuccess, onClose, darkMode }) {
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ backgroundColor: "rgba(0,0,0,0.45)", backdropFilter: "blur(6px)" }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) handleClose(); }}
       onKeyDown={handleKeyDown}
     >
       {/* Modal card */}
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="doctor-modal-title"
         className={`relative w-full max-w-sm rounded-2xl p-7 shadow-2xl border transition-all duration-300
           ${shaking ? "animate-[shake_0.4s_ease-in-out]" : ""}
           ${darkMode
@@ -63,9 +74,10 @@ export default function DoctorPasswordModal({ onSuccess, onClose, darkMode }) {
       >
         {/* Close button */}
         <button
-          onClick={onClose}
+          type="button"
+          onClick={handleClose}
           className="absolute top-4 right-4 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-          aria-label="Close"
+          aria-label="Close doctor login dialog"
         >
           <X className="w-4 h-4" />
         </button>
@@ -76,7 +88,7 @@ export default function DoctorPasswordModal({ onSuccess, onClose, darkMode }) {
             ${darkMode ? "bg-zinc-800 text-zinc-300" : "bg-slate-100 text-slate-700"}`}>
             <Stethoscope className="w-6 h-6" />
           </div>
-          <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
+          <h2 id="doctor-modal-title" className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
             Doctor Workstation
           </h2>
           <p className="text-xs text-slate-400 dark:text-zinc-400 mt-1.5 max-w-[220px] leading-relaxed">
@@ -87,14 +99,20 @@ export default function DoctorPasswordModal({ onSuccess, onClose, darkMode }) {
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="relative">
+            <label htmlFor="doctor-access-password" className="sr-only">
+              Doctor workstation access password
+            </label>
             <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-zinc-500 pointer-events-none" />
             <input
+              id="doctor-access-password"
               ref={inputRef}
               type={showPassword ? "text" : "password"}
               value={password}
               onChange={(e) => { setPassword(e.target.value); setError(""); }}
               placeholder="Enter access password"
               autoComplete="current-password"
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? "doctor-password-error" : undefined}
               className={`w-full pl-9 pr-10 py-2.5 rounded-xl text-sm border outline-none transition-all
                 ${error
                   ? "border-red-400 dark:border-red-600 focus:ring-1 focus:ring-red-400/40"
@@ -118,7 +136,7 @@ export default function DoctorPasswordModal({ onSuccess, onClose, darkMode }) {
 
           {/* Error message */}
           {error && (
-            <div className="flex items-center gap-2 text-red-500 dark:text-red-400 text-xs font-medium">
+            <div id="doctor-password-error" role="alert" className="flex items-center gap-2 text-red-500 dark:text-red-400 text-xs font-medium">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
               <span>{error}</span>
             </div>

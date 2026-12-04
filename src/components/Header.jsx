@@ -9,59 +9,69 @@ export default function Header({
   setMobileOpen,
   onSwitchRole,
   sensorConnected = true,
-  lastSyncedText = "Sensor idle"
+  lastSyncedText = "Sensor idle",
+  devAction = null
 }) {
+  const firstName = patient?.name?.split(" ")[0] || "Patient";
+
   return (
-    <header className={`sticky top-0 z-30 flex items-center justify-between px-6 py-4 border-b backdrop-blur-md transition-colors duration-300 ${
-      darkMode ? "bg-zinc-950/90 border-zinc-800/80" : "bg-white/90 border-slate-200/80"
-    }`}>
+    <header className="sticky top-0 z-20 flex items-center justify-between px-4 sm:px-8 py-4 border-b border-[#E2E8F0] dark:border-[#253247] bg-[#F5F7FA] dark:bg-[#101722] transition-colors">
       <div className="flex items-center gap-3">
         <button
           onClick={() => setMobileOpen(true)}
-          className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 lg:hidden"
+          className="p-2 rounded-lg bg-white dark:bg-[#182231] border border-[#E2E8F0] dark:border-[#253247] text-[#465569] hover:text-[#172334] dark:text-[#AAB7C8] dark:hover:text-[#F2F5FA] lg:hidden cursor-pointer"
           aria-label="Open navigation menu"
         >
           <Menu className="w-5 h-5" />
         </button>
 
         <div>
-          <h1 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white tracking-tight leading-none">
-            Patient Telemetry
+          <h1 className="text-lg sm:text-xl font-semibold text-[#172334] dark:text-[#F2F5FA] tracking-tight leading-tight">
+            Welcome back, {firstName}
           </h1>
-          <p className="text-xs text-slate-400 dark:text-zinc-500 font-normal mt-1">
+          <p className="text-xs text-[#465569] dark:text-[#AAB7C8] mt-0.5">
             {lastSyncedText}
           </p>
         </div>
       </div>
 
-      <div className="flex items-center gap-4">
-        {/* Subtle connection indicator (NOT a loud pill) */}
-        <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-zinc-400 font-normal">
+      {/* Right flat toolbar */}
+      <div className="flex items-center gap-2">
+        {devAction}
+
+        <div
+          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#182231] border border-[#E2E8F0] dark:border-[#253247] text-xs text-[#465569] dark:text-[#AAB7C8]"
+          title={sensorConnected ? "Station connected" : "Station disconnected"}
+        >
           <span className={`w-2 h-2 rounded-full ${
-            sensorConnected ? "bg-emerald-500" : "bg-slate-400 dark:bg-zinc-600"
+            sensorConnected ? "bg-emerald-500" : "bg-slate-400"
           }`} />
-          <span className="hidden sm:inline">
-            {sensorConnected ? "Connected" : "Disconnected"}
-          </span>
+          <span>{sensorConnected ? "Online" : "Offline"}</span>
         </div>
 
-        {/* Minimal Sun / Moon Toggle */}
         <ThemeToggle darkMode={darkMode} setDarkMode={setDarkMode} variant="button" />
 
-        {/* Quiet User Role Switch */}
         {onSwitchRole && (
           <button
             onClick={onSwitchRole}
-            className={`p-2 rounded-xl border flex items-center gap-1.5 text-xs font-medium transition-colors ${
-              darkMode 
-                ? "border-zinc-800 hover:bg-zinc-800 text-zinc-300" 
-                : "border-slate-200 hover:bg-slate-100 text-slate-600"
-            }`}
-            title="Switch portal or role"
+            className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#182231] border border-[#E2E8F0] dark:border-[#253247] flex items-center gap-1.5 text-xs font-medium text-[#465569] hover:text-[#172334] dark:text-[#AAB7C8] dark:hover:text-[#F2F5FA] transition-colors cursor-pointer"
+            title="Switch portal or logout"
           >
-            <LogOut className="w-3.5 h-3.5 text-slate-400" />
-            <span className="hidden md:inline">Exit</span>
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Exit</span>
           </button>
+        )}
+
+        {patient?.avatarUrl ? (
+          <img
+            src={patient.avatarUrl}
+            alt={patient?.name || "Patient"}
+            className="w-8 h-8 rounded-full object-cover border border-[#E2E8F0] dark:border-[#253247]"
+          />
+        ) : (
+          <div className="w-8 h-8 rounded-full bg-[#1854CF]/10 dark:bg-[#8AB4FF]/15 text-[#1854CF] dark:text-[#8AB4FF] text-xs font-semibold flex items-center justify-center">
+            {firstName[0]?.toUpperCase() || "P"}
+          </div>
         )}
       </div>
     </header>
