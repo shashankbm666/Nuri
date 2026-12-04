@@ -2,7 +2,6 @@ import React from "react";
 import {
   LayoutDashboard,
   FileText,
-  CalendarDays,
   PhoneCall,
   Settings,
   X,
@@ -21,7 +20,6 @@ export default function Sidebar({
   const topNavItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { id: "survey", label: "Symptom Survey", icon: FileText },
-    { id: "visits", label: "Visits & reports", icon: CalendarDays },
   ];
 
   const bottomNavItems = [

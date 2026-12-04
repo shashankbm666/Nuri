@@ -5,7 +5,6 @@ import Header from "../components/Header";
 import PatientProfile from "../components/PatientProfile";
 import SymptomSurvey from "../components/SymptomSurvey";
 import PatientOnboardingModal, { generatePatientId } from "../components/PatientOnboardingModal";
-import VisitsAndReports from "../components/VisitsAndReports";
 import { getLatestVitalsForPatient } from "../services/vitalsService";
 import { useAuth } from "../auth/AuthProvider";
 import { useOpd } from "../context/OpdContext";
@@ -150,44 +149,6 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
   const [seatInfo, setSeatInfo] = useState(null);
   const [seatLoading, setSeatLoading] = useState(false);
   const [seatError, setSeatError] = useState(null);
-  const [visitRecordResult, setVisitRecordResult] = useState(null);
-  const [visitsLoading, setVisitsLoading] = useState(false);
-  const [visitsError, setVisitsError] = useState(null);
-
-  useEffect(() => {
-    let active = true;
-    const auth0Sub = patient?.auth0Sub;
-    if (!auth0Sub) return undefined;
-    let firstLoad = true;
-    setVisitRecordResult(null);
-    setVisitsError(null);
-
-    const loadVisits = async () => {
-      if (firstLoad) setVisitsLoading(true);
-      try {
-        const response = await fetch(`${BACKEND_URL}/api/patients/${encodeURIComponent(auth0Sub)}/visits`);
-        if (!response.ok) throw new Error("Could not load visit history.");
-        const json = await response.json();
-        if (active) {
-          setVisitRecordResult({ auth0Sub, data: Array.isArray(json.data) ? json.data : [] });
-          setVisitsError(null);
-        }
-      } catch {
-        if (active) setVisitsError("Visit history is temporarily unavailable. Please try again shortly.");
-      } finally {
-        if (active && firstLoad) {
-          firstLoad = false;
-          setVisitsLoading(false);
-        }
-      }
-    };
-
-    loadVisits();
-    const interval = setInterval(loadVisits, 15000);
-    return () => { active = false; clearInterval(interval); };
-  }, [patient?.auth0Sub]);
-
-  const visitRecords = visitRecordResult?.auth0Sub === patient?.auth0Sub ? visitRecordResult.data : [];
 
   // Survey is always cleared on login — fresh survey every visit.
   // Profile (height/weight) is asked only once (onboarding).
@@ -259,16 +220,11 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
         body: JSON.stringify({
           auth0_sub: patient.auth0Sub,
           priority: record.computedPriority,
-          triage_data: record,
         }),
       });
       const json = await res.json();
       if (res.ok) {
         setSeatInfo({ seat: json.seat, job_id: json.job_id, job_status: json.job_status || "waiting_dispatch", already_assigned: json.already_assigned });
-        fetch(`${BACKEND_URL}/api/patients/${encodeURIComponent(patient.auth0Sub)}/visits`)
-          .then((visitsRes) => visitsRes.ok ? visitsRes.json() : null)
-          .then((visitsJson) => { if (visitsJson) setVisitRecordResult({ auth0Sub: patient.auth0Sub, data: Array.isArray(visitsJson.data) ? visitsJson.data : [] }); })
-          .catch(() => {});
       } else if (res.status === 409) {
         setSeatError("All seats are currently occupied. Please wait and inform the front desk.");
       } else {
@@ -648,15 +604,6 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
               patientId={patient?.patientId}
               onComplete={handleSurveyComplete}
               onCancel={() => setActiveTab("dashboard")}
-            />
-          ) : activeTab === "visits" ? (
-            <VisitsAndReports
-              visits={visitRecords}
-              loading={visitsLoading}
-              error={visitsError}
-              cardClass={cardClass}
-              patient={patient}
-              onStartCheckin={() => setActiveTab("survey")}
             />
           ) : activeTab === "contact" ? (
             <div className={`rounded-2xl p-8 sm:p-10 border max-w-xl mx-auto ${
