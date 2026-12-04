@@ -18,13 +18,24 @@ function DoctorProtectedRoute({ children }) {
 }
 
 export default function App() {
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      return localStorage.getItem("nuri_dark_mode") === "true";
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     if (darkMode) {
       document.documentElement.classList.add("dark");
     } else {
       document.documentElement.classList.remove("dark");
+    }
+    try {
+      localStorage.setItem("nuri_dark_mode", String(darkMode));
+    } catch {
+      // Ignore storage errors in restricted contexts
     }
   }, [darkMode]);
 
