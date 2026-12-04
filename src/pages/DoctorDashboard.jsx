@@ -60,7 +60,6 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
   const [robotMessage, setRobotMessage] = useState("");
   // Backend polling & connection state
   const [readingResult, setReadingResult] = useState(null);
-  const [patientVisitResult, setPatientVisitResult] = useState(null);
   const [unassignedReadings, setUnassignedReadings] = useState([]);
   const [seats, setSeats] = useState(null);
   const [queueOnline, setQueueOnline] = useState(true);
@@ -97,29 +96,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
     ? normalizedVisits.find((p) => p.id === selectedPatientId) || null
     : null;
 
-  useEffect(() => {
-    let active = true;
-    const auth0Sub = selectedPatient?.auth0Sub;
-    setPatientVisitResult(null);
-    if (!auth0Sub) return undefined;
-    const controller = new AbortController();
-    const load = async () => {
-      try {
-        const response = await fetch(`${BACKEND_URL}/api/patients/${encodeURIComponent(auth0Sub)}/visits`, { signal: controller.signal });
-        if (!response.ok) return;
-        const json = await response.json();
-        if (active) setPatientVisitResult({ auth0Sub, visits: Array.isArray(json.data) ? json.data : [] });
-      } catch {
-        // The existing patient and reading panels remain available if history is offline.
-      }
-    };
-    load();
-    return () => { active = false; controller.abort(); };
-  }, [selectedPatient?.auth0Sub]);
-
   const backendReadings = readingResult && readingResult.auth0Sub === selectedPatient?.auth0Sub ? readingResult.data : [];
-  const patientVisits = patientVisitResult?.auth0Sub === selectedPatient?.auth0Sub ? patientVisitResult.visits : [];
-  const latestPatientVisit = patientVisits.find((visit) => !visit.legacy_reading) || null;
 
   const fetchUnassignedReadings = useCallback(async () => {
     try {
@@ -528,23 +505,6 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
 
               {/* Reported Symptoms (priority shown once in header above) */}
               <PatientTriageDetailCard surveyData={selectedPatient.triage} darkMode={darkMode} hidePriority />
-
-              {latestPatientVisit && (
-                <section className={`rounded-2xl p-4 border ${
-                  darkMode ? "bg-[#182231] border-[#253247]" : "bg-white border-[#E2E8F0] shadow-2xs"
-                }`} aria-labelledby="patient-summary-heading">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 id="patient-summary-heading" className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">Patient visit summary</h3>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">{new Date(latestPatientVisit.occurred_at).toLocaleString()}</span>
-                  </div>
-                  <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">Patient reported: {latestPatientVisit.triage_data?.chiefComplaint || "Concern not recorded"}</p>
-                  {latestPatientVisit.triage_data?.additionalSymptoms?.length > 0 && <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Additional symptoms: {latestPatientVisit.triage_data.additionalSymptoms.join(", ")}</p>}
-                  {latestPatientVisit.reading_id ? (
-                    <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">Latest readings for this visit: HR {latestPatientVisit.heart_rate ?? "—"} bpm · SpO₂ {latestPatientVisit.spo2 ?? "—"}% · Temp {latestPatientVisit.temperature ?? "—"} °C</p>
-                  ) : <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">No vitals report is linked to this visit yet.</p>}
-                  <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">Recorded information only; use clinical judgment.</p>
-                </section>
-              )}
 
               {/* This visit's vitals + Previous readings link */}
               <div className={`rounded-2xl p-5 border space-y-4 ${
