@@ -1,3 +1,4 @@
+import { getReport } from "../services/reportDownload";
 import React, { useEffect, useRef, useState } from "react";
 import { Download, Minus, Plus, X } from "lucide-react";
 
@@ -5,7 +6,7 @@ export default function ReportViewer({ visit, patient, onClose }) {
   const dialog = useRef(null);
   const canvas = useRef(null);
   const [record] = useState({ visit, patient });
-  const [url, setUrl] = useState("");
+  const [download, setDownload] = useState(null);
   const [zoom, setZoom] = useState(() => window.matchMedia("(max-width: 600px)").matches ? 115 : 100);
   const [status, setStatus] = useState("Preparing report…");
 
@@ -17,15 +18,15 @@ export default function ReportViewer({ visit, patient, onClose }) {
   useEffect(() => {
     const modal = dialog.current;
     modal.showModal();
+    const controller = new AbortController();
     let disposed = false;
     let file;
     let task;
     async function open() {
-      const { reportPdf } = await import("../services/reportPdf");
-      const bytes = await reportPdf(record.visit, record.patient);
+      const { bytes, name } = await getReport(record.visit, record.patient, controller.signal);
       if (disposed) return;
       file = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-      setUrl(file);
+      setDownload({ url: file, name });
       const [viewer, worker] = await Promise.all([
         import("pdfjs-dist"),
         import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
@@ -47,6 +48,7 @@ export default function ReportViewer({ visit, patient, onClose }) {
     });
     return () => {
       disposed = true;
+      controller.abort();
       modal.close();
       task?.destroy();
       if (file) URL.revokeObjectURL(file);
@@ -65,7 +67,7 @@ export default function ReportViewer({ visit, patient, onClose }) {
             <button className="w-14" title="Fit to width" onClick={() => setZoom(100)}>{zoom}%</button>
             <button aria-label="Zoom in" className="p-3 disabled:opacity-40" disabled={zoom >= 250} onClick={() => setZoom(Math.min(250, Math.ceil((zoom + 1) / 25) * 25))}><Plus size={16} /></button>
           </div>
-          {url && <a href={url} download={`Nuri-VR-${record.visit.reading_id}.pdf`} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2.5 text-xs font-semibold text-white hover:bg-blue-800"><Download size={16} />Download PDF</a>}
+          {download && <a href={download.url} download={download.name} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2.5 text-xs font-semibold text-white hover:bg-blue-800"><Download size={16} />Download PDF</a>}
           <button aria-label="Close report" onClick={onClose} className="p-2"><X size={20} /></button>
         </header>
         <div className="flex-1 overflow-auto overscroll-contain bg-slate-200 dark:bg-slate-800 p-2 sm:p-6">

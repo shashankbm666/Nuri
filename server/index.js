@@ -1,3 +1,4 @@
+import { reportDownload } from "./reportDownload.js";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -22,10 +23,12 @@ app.use(cors({
   },
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],
+  exposedHeaders: ["Content-Disposition"],
   credentials: true
 }));
 
 app.use(express.json());
+app.post("/api/reports/pdf", reportDownload);
 
 // Detect both migration columns once. Restart after migrating to enable linked reports.
 const historyReady = pool.query(`
