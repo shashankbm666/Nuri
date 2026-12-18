@@ -1,3 +1,4 @@
+import { useLanguage } from "../context/patientLanguage";
 import React from "react";
 import {
   LayoutDashboard,
@@ -18,6 +19,7 @@ export default function Sidebar({
   setMobileOpen,
   onLogout
 }) {
+  const { t } = useLanguage();
   const topNavItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { id: "survey", label: "Symptom Survey", icon: FileText },
@@ -49,7 +51,7 @@ export default function Sidebar({
               Nuri
             </span>
             <p className="text-[11px] text-[#465569] dark:text-[#AAB7C8]">
-              Vitals Station
+              {t("Vitals Station")}
             </p>
           </div>
         </Link>
@@ -58,7 +60,7 @@ export default function Sidebar({
         <button
           onClick={() => setMobileOpen(false)}
           className="lg:hidden p-1 text-[#465569] hover:text-[#172334] dark:text-[#AAB7C8] dark:hover:text-[#F2F5FA] rounded-lg"
-          aria-label="Close navigation"
+          aria-label={t("Close navigation")}
         >
           <X className="w-5 h-5" />
         </button>
@@ -81,7 +83,7 @@ export default function Sidebar({
               }`}
             >
               <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-[#1854CF] dark:text-[#8AB4FF]" : "text-[#465569] dark:text-[#AAB7C8]"}`} />
-              <span>{item.label}</span>
+              <span>{t(item.label)}</span>
             </button>
           );
         })}
@@ -95,7 +97,7 @@ export default function Sidebar({
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#465569] dark:text-[#AAB7C8] hover:text-[#172334] dark:hover:text-[#F2F5FA] hover:bg-[#F5F7FA] dark:hover:bg-[#101722]/60 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
-            <span>Exit / Logout</span>
+            <span>{t("Exit / Logout")}</span>
           </button>
         ) : (
           <Link
@@ -108,7 +110,7 @@ export default function Sidebar({
         )}
 
         <div className="px-3 text-[11px] text-[#465569] dark:text-[#AAB7C8]">
-          Pre-Consultation Prototype
+          {t("Pre-Consultation Prototype")}
         </div>
       </div>
     </div>

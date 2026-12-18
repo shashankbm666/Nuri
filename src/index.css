@@ -65,6 +65,9 @@
   opacity: 0;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .contact-deck { animation: lift 240ms ease-out; }
+}
 .contact-slide {
   width: 78%;
   transition: transform 320ms ease-out, opacity 240ms ease-out, box-shadow 240ms ease-out;
@@ -80,7 +83,8 @@
     position: absolute;
     left: calc(50% + var(--side) * 12%);
     translate: -50% -50%;
-    white-space: nowrap;
+    width: 65%;
+    font-size: 1rem;
   }
   .contact-slide[aria-hidden="true"] > :first-child { top: 41%; }
   .contact-slide[aria-hidden="true"] > h3 { top: 54%; }
@@ -91,3 +95,8 @@
     transform: perspective(950px) translateX(calc(var(--side) * 71%)) scale(.84) rotateY(calc(var(--side) * -16deg));
   }
 }
+
+html:has([data-patient-size="112"]) { font-size: 112%; }
+html:has([data-patient-size="125"]) { font-size: 125%; }
+[data-patient-size] { overflow-wrap: anywhere; }
+[data-patient-size]:not([data-patient-size="100"]) :is(.text-\[10px\], .text-\[11px\]) { font-size: .75rem; }

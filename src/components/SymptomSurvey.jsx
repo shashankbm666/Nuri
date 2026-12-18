@@ -1,3 +1,4 @@
+import { useLanguage } from "../context/patientLanguage";
 import React, { useState } from "react";
 import { 
   CheckCircle2, 
@@ -53,6 +54,7 @@ export default function SymptomSurvey({
   onComplete,
   onCancel
 }) {
+  const { t } = useLanguage();
   const [step, setStep] = useState(1);
   const [activeRedFlagIdx, setActiveRedFlagIdx] = useState(0);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -169,7 +171,7 @@ export default function SymptomSurvey({
 
         <div className="space-y-2 max-w-md mx-auto">
           <h3 className="text-xl font-semibold text-slate-900 dark:text-white tracking-tight">
-            Information Recorded
+            {t("Information Recorded")}
           </h3>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 font-normal leading-relaxed">
             Your symptom survey has been recorded and securely synchronized with the attending OPD physician station.
@@ -179,7 +181,7 @@ export default function SymptomSurvey({
         <div className="max-w-xs mx-auto p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200/80 dark:border-zinc-700/60 text-xs text-slate-600 dark:text-zinc-300 text-left space-y-1.5">
           <div className="flex justify-between">
             <span className="text-slate-400 dark:text-zinc-500 font-normal">Primary Concern:</span>
-            <span className="font-medium text-slate-800 dark:text-zinc-200">{chiefComplaint}</span>
+            <span className="font-medium text-slate-800 dark:text-zinc-200">{t(chiefComplaint)}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-slate-400 dark:text-zinc-500 font-normal">Severity Score:</span>
@@ -187,7 +189,7 @@ export default function SymptomSurvey({
           </div>
           <div className="flex justify-between">
             <span className="text-slate-400 dark:text-zinc-500 font-normal">Status:</span>
-            <span className="font-medium text-emerald-600 dark:text-emerald-400">Ready for Consultation</span>
+            <span className="font-medium text-emerald-600 dark:text-emerald-400">{t("Ready for Consultation")}</span>
           </div>
         </div>
 
@@ -196,7 +198,7 @@ export default function SymptomSurvey({
             onClick={() => onCancel ? onCancel() : null}
             className="px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer shadow-sm"
           >
-            Return to Dashboard
+            {t("Return to dashboard")}
           </button>
         </div>
       </div>
@@ -214,11 +216,11 @@ export default function SymptomSurvey({
               <ClipboardList className="w-4 h-4" />
             </div>
             <h2 className="text-base font-semibold text-slate-900 dark:text-white tracking-tight">
-              Pre-Consultation Symptom Survey
+              {t("Pre-Consultation Symptom Survey")}
             </h2>
           </div>
           <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">
-            Step {step} of 4
+            {t("Step")} {step} / 4
           </span>
         </div>
 
@@ -250,10 +252,10 @@ export default function SymptomSurvey({
         <div className="space-y-4">
           <div>
             <h3 className="text-sm font-medium text-slate-800 dark:text-zinc-200">
-              What is your primary symptom or reason for today's visit?
+              {t("What is your primary symptom or reason for today's visit?")}
             </h3>
             <p className="text-xs text-slate-400 dark:text-zinc-500 font-normal mt-0.5">
-              Tap an option to select and continue automatically.
+              {t("Tap an option to select and continue automatically.")}
             </p>
           </div>
 
@@ -275,12 +277,12 @@ export default function SymptomSurvey({
                 >
                   <div className="min-w-0 pr-2">
                     <div className="font-semibold text-xs sm:text-sm flex items-center gap-1.5">
-                      <span>{item.label}</span>
+                      <span>{t(item.label)}</span>
                     </div>
                     <p className={`text-[11px] font-normal mt-0.5 leading-snug ${
                       isFeedbackActive || isSelected ? "text-slate-200 dark:text-zinc-600" : "text-slate-400 dark:text-zinc-500"
                     }`}>
-                      {item.description}
+                      {t(item.description)}
                     </p>
                   </div>
 
@@ -304,10 +306,10 @@ export default function SymptomSurvey({
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-medium text-slate-800 dark:text-zinc-200">
-                Safety & Urgent Symptoms Screening
+                {t("Safety & Urgent Symptoms Screening")}
               </h3>
               <p className="text-xs text-slate-400 dark:text-zinc-500 font-normal mt-0.5">
-                Question {activeRedFlagIdx + 1} of {RED_FLAG_QUESTIONS.length} • Tap Yes or No to advance.
+                {t("Tap Yes or No to advance.")}
               </p>
             </div>
             <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400">
@@ -325,7 +327,7 @@ export default function SymptomSurvey({
             return (
               <div className="p-5 sm:p-6 rounded-2xl border bg-slate-50/70 dark:bg-zinc-800/50 border-slate-200/90 dark:border-zinc-700/70 space-y-5 animate-fade-in">
                 <p className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white leading-relaxed">
-                  {currentQ.question}
+                  {t(currentQ.question)}
                 </p>
 
                 <div className="grid grid-cols-2 gap-3 pt-2">
@@ -339,7 +341,7 @@ export default function SymptomSurvey({
                         : "bg-white dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 border-slate-200 dark:border-zinc-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:border-rose-300"
                     }`}
                   >
-                    <span>Yes</span>
+                    <span>{t("Yes")}</span>
                     {(isYesFeedback || currentAnswer === true) && <Check className="w-4 h-4 stroke-[3]" />}
                   </button>
 
@@ -353,7 +355,7 @@ export default function SymptomSurvey({
                         : "bg-white dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-700"
                     }`}
                   >
-                    <span>No</span>
+                    <span>{t("No")}</span>
                     {(isNoFeedback || currentAnswer === false) && <Check className="w-4 h-4 stroke-[3]" />}
                   </button>
                 </div>
@@ -384,15 +386,15 @@ export default function SymptomSurvey({
         <div className="space-y-5">
           <div>
             <h3 className="text-sm font-medium text-slate-800 dark:text-zinc-200">
-              How severe would you say this feels overall?
+              {t("How severe would you say this feels overall?")}
             </h3>
             <p className="text-xs text-slate-400 dark:text-zinc-500 font-normal mt-0.5">
-              Select or slide to your symptom intensity (1 to 5), then tap Continue.
+              {t("Select or slide to your symptom intensity (1 to 5), then tap Continue.")}
             </p>
           </div>
 
           {/* 5-Level Scale Selector */}
-          <div className="grid grid-cols-5 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
             {[
               { val: 1, label: "Mild", sub: "Barely noticeable" },
               { val: 2, label: "Moderate", sub: "Manageable" },
@@ -418,7 +420,7 @@ export default function SymptomSurvey({
                   <span className={`text-[10px] sm:text-xs font-semibold ${
                     isSelected ? "text-slate-200 dark:text-zinc-700" : "text-slate-600 dark:text-zinc-400"
                   }`}>
-                    {item.label}
+                    {t(item.label)}
                   </span>
                 </button>
               );
@@ -426,12 +428,7 @@ export default function SymptomSurvey({
           </div>
 
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/40 border border-slate-200/60 dark:border-zinc-800 text-center text-xs text-slate-500 dark:text-zinc-400">
-            Selected: <strong className="text-slate-900 dark:text-white">Level {severityRating} / 5</strong> — {
-              severityRating === 1 ? "Mild discomfort" :
-              severityRating === 2 ? "Moderate discomfort" :
-              severityRating === 3 ? "Significant symptom intensity" :
-              severityRating === 4 ? "Severe discomfort" : "Extreme intensity"
-            }
+            <strong>{severityRating} / 5</strong> — {t(["Mild", "Moderate", "Significant", "Severe", "Extreme"][severityRating - 1])}
           </div>
         </div>
       )}
@@ -441,10 +438,10 @@ export default function SymptomSurvey({
         <div className="space-y-4">
           <div>
             <h3 className="text-sm font-medium text-slate-800 dark:text-zinc-200">
-              Additional Symptoms (Optional)
+              {t("Additional Symptoms (Optional)")}
             </h3>
             <p className="text-xs text-slate-400 dark:text-zinc-500 font-normal mt-0.5">
-              Select any other accompanying symptoms, then submit your survey.
+              {t("Select any other accompanying symptoms, then submit your survey.")}
             </p>
           </div>
 
@@ -462,7 +459,7 @@ export default function SymptomSurvey({
                       : "bg-slate-50/70 dark:bg-zinc-800/50 border-slate-200/80 dark:border-zinc-700/60 text-slate-700 dark:text-zinc-300 hover:bg-slate-100"
                   }`}
                 >
-                  <span>{symptom}</span>
+                  <span>{t(symptom)}</span>
                   <div className={`w-4 h-4 rounded border flex items-center justify-center ${
                     isSelected
                       ? "bg-white text-slate-900 dark:bg-zinc-900 dark:text-white border-transparent"
@@ -477,7 +474,7 @@ export default function SymptomSurvey({
 
           {additionalSymptoms.length === 0 && (
             <p className="text-xs text-slate-400 dark:text-zinc-500 italic text-center pt-1">
-              No additional symptoms selected (optional)
+              {t("No additional symptoms selected (optional)")}
             </p>
           )}
         </div>
@@ -493,7 +490,7 @@ export default function SymptomSurvey({
               className="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back</span>
+              <span>{t("Back")}</span>
             </button>
           ) : (
             onCancel && (
@@ -502,7 +499,7 @@ export default function SymptomSurvey({
                 onClick={onCancel}
                 className="px-3 py-2 rounded-xl text-xs font-medium text-slate-400 dark:text-zinc-500 hover:text-slate-600 transition cursor-pointer"
               >
-                Skip for now
+                {t("Skip for now")}
               </button>
             )
           )}
@@ -516,7 +513,7 @@ export default function SymptomSurvey({
               onClick={handleNextFromSeverity}
               className="px-5 py-2.5 rounded-xl text-xs font-semibold bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:bg-slate-800 dark:hover:bg-white transition flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
-              <span>Continue</span>
+              <span>{t("Continue")}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
@@ -527,7 +524,7 @@ export default function SymptomSurvey({
               onClick={handleSubmit}
               className="px-6 py-2.5 rounded-xl text-xs font-semibold bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:bg-slate-800 dark:hover:bg-white transition flex items-center gap-1.5 cursor-pointer shadow-sm"
             >
-              <span>Submit Information</span>
+              <span>{t("Submit Information")}</span>
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
             </button>
           )}

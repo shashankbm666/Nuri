@@ -1,3 +1,4 @@
+import { useLanguage } from "../context/patientLanguage";
 ﻿import React, { useState } from "react";
 import { User, Mail, ArrowRight, ShieldCheck } from "lucide-react";
 
@@ -16,6 +17,7 @@ export function generatePatientId(sub) {
 }
 
 export default function PatientOnboardingModal({ user, onComplete }) {
+  const { t } = useLanguage();
   // Empty full name field by default per specification (editable, zero mock fallback)
   const [name, setName] = useState(user?.name && !user?.name.includes("@") ? user.name : "");
   const [gender, setGender] = useState("Female");
@@ -85,7 +87,7 @@ export default function PatientOnboardingModal({ user, onComplete }) {
             )}
           </div>
           <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-            Complete Patient Profile
+            {t("Complete Patient Profile")}
           </h2>
           <p className="text-xs text-slate-400 dark:text-zinc-500 font-normal max-w-sm mx-auto">
             Assigned Telemetry ID: <strong className="font-mono text-slate-700 dark:text-zinc-300">{freshPatientId}</strong>
@@ -103,7 +105,7 @@ export default function PatientOnboardingModal({ user, onComplete }) {
           {/* Full Name Field (Editable, no mock fallback) */}
           <div>
             <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
-              Full Name
+              {t("Full Name")}
             </label>
             <input
               type="text"
@@ -139,23 +141,23 @@ export default function PatientOnboardingModal({ user, onComplete }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
-                Gender
+                {t("Gender")}
               </label>
               <select
                 value={gender}
                 onChange={(e) => setGender(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/70 dark:bg-zinc-800/60 text-slate-900 dark:text-white text-xs sm:text-sm outline-none focus:border-slate-400 transition"
               >
-                <option value="Female">Female</option>
-                <option value="Male">Male</option>
-                <option value="Other">Other</option>
-                <option value="Prefer not to say">Prefer not to say</option>
+                <option value="Female">{t("Female")}</option>
+                <option value="Male">{t("Male")}</option>
+                <option value="Other">{t("Other")}</option>
+                <option value="Prefer not to say">{t("Prefer not to say")}</option>
               </select>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
-                Age (years)
+                {t("Age (years)")}
               </label>
               <input
                 type="number"
@@ -174,7 +176,7 @@ export default function PatientOnboardingModal({ user, onComplete }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
-                Weight (kg)
+                {t("Weight (kg)")}
               </label>
               <input
                 type="number"
@@ -190,7 +192,7 @@ export default function PatientOnboardingModal({ user, onComplete }) {
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 uppercase tracking-wider mb-1.5">
-                Height (cm)
+                {t("Height (cm)")}
               </label>
               <input
                 type="number"
@@ -211,7 +213,7 @@ export default function PatientOnboardingModal({ user, onComplete }) {
               type="submit"
               className="w-full py-3 px-5 rounded-xl font-semibold text-xs sm:text-sm bg-slate-900 hover:bg-slate-800 text-white dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>Save & Continue to Station</span>
+              <span>{t("Save & Continue to Station")}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

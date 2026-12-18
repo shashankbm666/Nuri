@@ -1,6 +1,8 @@
+import { useLanguage } from "../context/patientLanguage";
 ﻿import React from "react";
 
 export default function PatientProfile({ patient }) {
+  const { t } = useLanguage();
   if (!patient) return null;
 
   const initials = patient.name
@@ -13,7 +15,7 @@ export default function PatientProfile({ patient }) {
 
   const metrics = [
     { label: "Gender", value: patient.gender || "Female" },
-    { label: "Age", value: typeof patient.age === "number" ? `${patient.age} yrs` : patient.age },
+    { label: "Age", value: typeof patient.age === "number" ? `${patient.age} ${t("yrs")}` : patient.age },
     { label: "Weight", value: patient.weight || "63 kg" },
     { label: "Height", value: patient.height || "168 cm" }
   ];
@@ -37,7 +39,7 @@ export default function PatientProfile({ patient }) {
                 {patient.name}
               </h1>
               <span className="text-xs text-slate-400 dark:text-zinc-500 font-normal">
-                • {patient.status || "Pre-Consultation"}
+                • {t(patient.status || "Pre-Consultation")}
               </span>
             </div>
             <p className="text-xs text-slate-400 dark:text-zinc-500 font-mono mt-0.5">
@@ -47,7 +49,7 @@ export default function PatientProfile({ patient }) {
         </div>
 
         <div className="text-xs text-slate-400 dark:text-zinc-500 font-normal">
-          Walk-in OPD Telemetry
+          {t("Walk-in OPD Telemetry")}
         </div>
       </div>
 
@@ -56,10 +58,10 @@ export default function PatientProfile({ patient }) {
         {metrics.map((item, idx) => (
           <div key={idx} className="flex flex-col">
             <span className="text-[11px] text-slate-400 dark:text-zinc-500 font-normal">
-              {item.label}
+              {t(item.label)}
             </span>
             <span className="text-sm font-medium text-slate-800 dark:text-zinc-200 mt-0.5">
-              {item.value}
+              {item.label === "Gender" ? t(item.value) : item.value}
             </span>
           </div>
         ))}
