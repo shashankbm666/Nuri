@@ -57,7 +57,7 @@ export default function LandingPage({ darkMode, setDarkMode }) {
       </div>
 
       {/* Centered flat card */}
-      <div className="w-full max-w-[420px] mx-auto my-auto py-8">
+      <div data-page-content className="w-full max-w-[420px] mx-auto my-auto py-8">
         <div className={`rounded-2xl p-7 sm:p-8 border transition-colors ${
           darkMode
             ? "bg-[#182231] border-[#253247]"

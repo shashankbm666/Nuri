@@ -13,7 +13,6 @@ import {
   AlertTriangle,
   Inbox,
   UserCheck,
-  Loader2,
   MapPin,
   SlidersHorizontal,
   WifiOff,
@@ -289,14 +288,15 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
           </button>
 
           {/* Account Menu (Theme & Switch Role) */}
-          <div className="relative">
+          <div className="relative" onKeyDown={e => { if (e.key === "Escape") setAccountMenuOpen(false); }}>
+            {accountMenuOpen && <div aria-hidden="true" className="scrim fixed inset-0 bg-slate-950/30" onClick={() => setAccountMenuOpen(false)} />}
             <button
               type="button"
               onClick={() => {
                 setAccountMenuOpen((v) => !v);
               }}
               aria-expanded={accountMenuOpen}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+              className={`relative px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                 darkMode
                   ? "border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
@@ -308,7 +308,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
             </button>
 
             {accountMenuOpen && (
-              <div className={`absolute right-0 mt-1.5 w-44 rounded-xl border shadow-lg p-1.5 z-40 space-y-1 ${
+              <div className={`menu-pop absolute right-0 mt-1.5 w-44 rounded-xl border shadow-lg p-1.5 z-40 space-y-1 ${
                 darkMode ? "bg-slate-900 border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
               }`}>
                 <button
@@ -387,9 +387,9 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
             </div>
 
             {queueLoading ? (
-              <div className="py-10 text-center space-y-2">
-                <Loader2 className="w-5 h-5 animate-spin text-slate-500 mx-auto" />
-                <p className="text-xs text-slate-600 dark:text-slate-400">Loading patients…</p>
+              <div role="status" className="space-y-2.5">
+                <span className="sr-only">Loading patients…</span>
+                {[1, 2, 3].map(i => <div key={i} className="skeleton h-28" />)}
               </div>
             ) : !isEffectiveOnline && visibleQueue.length === 0 ? (
               <div className="py-10 px-4 text-center space-y-1.5 rounded-xl border border-dashed border-amber-300 dark:border-amber-800">
@@ -412,7 +412,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
                 </p>
               </div>
             ) : (
-              <div className="space-y-2.5">
+              <div className="handoff space-y-2.5">
                 {visibleQueue.map((pat) => {
                   const isSelected = selectedPatient?.id === pat.id;
                   const priority = (pat.triage?.computedPriority || "blue").toUpperCase();
@@ -470,7 +470,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
 
         {/* Right Column: One-Screen Patient Summary */}
         <section className="lg:col-span-7 space-y-4">
-          {selectedPatient ? (
+          {queueLoading ? <div className="skeleton h-56" /> : selectedPatient ? (
             <>
               {/* Pinned Patient Identity + Visit ID + Primary Step Action */}
               <div className={`rounded-2xl p-5 border ${
@@ -691,7 +691,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
       {opsOpen && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
+            className="scrim fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
             onClick={() => setOpsOpen(false)}
             aria-hidden="true"
           />

@@ -69,8 +69,8 @@ export default function PatientOnboardingModal({ user, onComplete }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-md animate-fade-in">
-      <div className="w-full max-w-lg rounded-2xl p-6 sm:p-8 border bg-white dark:bg-zinc-900 border-slate-200/90 dark:border-zinc-800 shadow-2xl space-y-6">
+    <div className="scrim fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-md animate-fade-in">
+      <div role="dialog" aria-modal="true" aria-label="Patient profile" className="max-h-full overflow-y-auto w-full max-w-lg rounded-2xl p-6 sm:p-8 border bg-white dark:bg-zinc-900 border-slate-200/90 dark:border-zinc-800 shadow-2xl space-y-6">
         {/* Header */}
         <div className="text-center space-y-1.5 pb-2 border-b border-slate-100 dark:border-zinc-800">
           <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white dark:bg-white dark:text-zinc-900 flex items-center justify-center mx-auto mb-3 shadow-sm font-bold overflow-hidden">

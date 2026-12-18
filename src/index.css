@@ -25,3 +25,42 @@
 .animate-glow-pulse {
   animation: glow-pulse 3s ease-in-out infinite;
 }
+.skeleton {
+  border-radius: 0.875rem;
+  background: #dfe6f0;
+}
+.dark .skeleton { background: #253247; }
+
+@keyframes reveal { from { opacity: 0; } }
+@keyframes lift {
+  from { opacity: 0; scale: .97; translate: 0 6px; }
+}
+@keyframes slide-in { from { translate: 100% 0; } }
+@keyframes breathe { to { opacity: .58; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  html { overscroll-behavior-y: none; }
+  .skeleton { animation: breathe 360ms ease-in-out alternate 10; }
+  .handoff, .scrim { animation: reveal 150ms ease-out; }
+  .menu-pop { transform-origin: top right; }
+  .menu-pop, [role="dialog"] { animation: lift 200ms ease-out; }
+  .scrim + [role="dialog"] { animation: slide-in 230ms ease-out; }
+  button:enabled:active { scale: .975; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.survey-details {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 220ms ease-out, opacity 160ms ease-out;
+}
+.survey-details[aria-hidden="true"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}

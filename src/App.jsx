@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
+import { installMotion } from "./motion";
 import LandingPage from "./pages/LandingPage";
 import PatientDashboard from "./pages/PatientDashboard";
 import DoctorDashboard from "./pages/DoctorDashboard";
@@ -18,6 +19,7 @@ function DoctorProtectedRoute({ children }) {
 }
 
 export default function App() {
+  useEffect(installMotion, []);
   const [darkMode, setDarkMode] = useState(() => {
     try {
       return localStorage.getItem("nuri_dark_mode") === "true";

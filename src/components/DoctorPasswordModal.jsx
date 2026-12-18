@@ -42,7 +42,7 @@ export default function DoctorPasswordModal({ onSuccess, onClose, darkMode }) {
       setPassword("");
       // Brief shake animation to signal wrong password
       setShaking(true);
-      setTimeout(() => setShaking(false), 500);
+      setTimeout(() => setShaking(false), 280);
       setTimeout(() => inputRef.current?.focus(), 50);
     }
   };
@@ -54,7 +54,7 @@ export default function DoctorPasswordModal({ onSuccess, onClose, darkMode }) {
   return (
     // Backdrop
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="scrim fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ backgroundColor: "rgba(0,0,0,0.45)", backdropFilter: "blur(6px)" }}
       onClick={(e) => { if (e.target === e.currentTarget) handleClose(); }}
       onKeyDown={handleKeyDown}
@@ -65,12 +65,10 @@ export default function DoctorPasswordModal({ onSuccess, onClose, darkMode }) {
         aria-modal="true"
         aria-labelledby="doctor-modal-title"
         className={`relative w-full max-w-sm rounded-2xl p-7 shadow-2xl border transition-all duration-300
-          ${shaking ? "animate-[shake_0.4s_ease-in-out]" : ""}
           ${darkMode
             ? "bg-zinc-900 border-zinc-800 text-zinc-100"
             : "bg-white border-slate-200 text-slate-800"
           }`}
-        style={shaking ? { animation: "shake 0.4s ease-in-out" } : {}}
       >
         {/* Close button */}
         <button
@@ -97,7 +95,7 @@ export default function DoctorPasswordModal({ onSuccess, onClose, darkMode }) {
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form style={shaking ? { animation: "shake 0.28s ease-in-out" } : undefined} onSubmit={handleSubmit} className="space-y-4">
           <div className="relative">
             <label htmlFor="doctor-access-password" className="sr-only">
               Doctor workstation access password

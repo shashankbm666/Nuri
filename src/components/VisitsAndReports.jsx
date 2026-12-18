@@ -37,7 +37,7 @@ function flaggedAnswers(visit) {
 export default function VisitsAndReports({ visits = [], patient, readingsOnly, seat, loading, error, cardClass, onStartCheckin }) {
   const [fullReportId, setFullReportId] = useState(null);
   const groupedDays = groupByDay(visits);
-  const selectedReport = visits.find((visit) => visit.reading_id === fullReportId);
+  const selectedReport = fullReportId == null ? null : visits.find((visit) => visit.reading_id === fullReportId);
   const todayVisit = visits.find((visit) => {
     if (visit.legacy_reading) return false;
     const date = new Date(visit.occurred_at);

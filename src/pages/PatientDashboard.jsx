@@ -1,3 +1,4 @@
+import DashboardSkeleton from "../components/DashboardSkeleton";
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import Sidebar from "../components/Sidebar";
@@ -406,16 +407,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
   };
 
   // Loading state while backend check runs
-  if (profileLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#fbfbfd] dark:bg-black">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
-          <p className="text-sm text-slate-500 dark:text-zinc-400">Loading your profile…</p>
-        </div>
-      </div>
-    );
-  }
+  if (profileLoading) return <DashboardSkeleton />;
 
   const cardClass = darkMode
     ? "rounded-2xl bg-[#182231] border border-[#253247]"
@@ -476,7 +468,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
           }
         />
 
-        <main className="px-4 sm:px-8 py-6 max-w-6xl w-full mx-auto space-y-5 flex-1">
+        <main className="handoff px-4 sm:px-8 py-6 max-w-6xl w-full mx-auto space-y-5 flex-1">
           {activeTab === "dashboard" ? (
             <div className="space-y-5">
               {/* 1. First Card: Clear Next Step (Survey / Seat & Robot Dispatch) */}
