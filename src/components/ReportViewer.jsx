@@ -66,7 +66,7 @@ export default function ReportViewer({ visit, patient, onClose }) {
           <h2 className="mr-auto font-semibold">{t("Vitals report")}</h2>
           <div className="flex items-center text-xs tabular-nums max-sm:order-last max-sm:w-full max-sm:justify-center">
             <button aria-label={t("Zoom out")} className="p-3 disabled:opacity-40" disabled={zoom <= 75} onClick={() => setZoom(Math.max(75, Math.floor((zoom - 1) / 25) * 25))}><Minus size={16} /></button>
-            <button className="w-14" title="Fit to width" onClick={() => setZoom(100)}>{zoom}%</button>
+            <button className="w-14" title={t("Fit to width")} onClick={() => setZoom(100)}>{zoom}%</button>
             <button aria-label={t("Zoom in")} className="p-3 disabled:opacity-40" disabled={zoom >= 250} onClick={() => setZoom(Math.min(250, Math.ceil((zoom + 1) / 25) * 25))}><Plus size={16} /></button>
           </div>
           {download && <a href={download.url} download={download.name} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2.5 text-xs font-semibold text-white hover:bg-blue-800"><Download size={16} />{t("Download PDF")}</a>}
@@ -74,7 +74,7 @@ export default function ReportViewer({ visit, patient, onClose }) {
         </header>
         <div className="flex-1 overflow-auto overscroll-contain bg-slate-200 dark:bg-slate-800 p-2 sm:p-6">
           {status && <p role="status" className="text-sm text-center py-8">{t(status)}</p>}
-          <canvas ref={canvas} hidden={!!status} aria-label="One-page vitals report. Download the PDF for selectable text."
+          <canvas ref={canvas} hidden={!!status} aria-label={t("One-page vitals report. Download the PDF for selectable text.")}
             className="mx-auto max-w-none bg-white" style={{ width: "min(" + zoom + "%, " + zoom * 7.5 + "px)" }} />
         </div>
       </div>

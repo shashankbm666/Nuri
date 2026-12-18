@@ -6,7 +6,7 @@ import { CalendarDays, ChevronDown, FileText } from "lucide-react";
 function visitCount(visits, t) {
   const ready = visits.filter(v => v.reading_id).length;
   const pending = visits.length - ready;
-  return [ready && `${ready} ${t(ready === 1 ? "report" : "reports")}`, pending && `${pending} ${t("pending")}`]
+  return [ready && `${ready} ${t(ready === 1 ? "report" : "reports")}`, pending === 1 ? t("1 pending") : pending && `${pending} ${t("pending")}`]
     .filter(Boolean).join(" · ");
 }
 
@@ -42,7 +42,7 @@ export default function VisitsAndReports({ visits = [], patient, readingsOnly, s
             {loading ? t("Checking your visit history…") : seat ? `${t("Assigned seat")} ${seat}` : error || readingsOnly ? t("Visit status unavailable") : todayVisit ? t("Your check-in is recorded") : t("You haven’t checked in today")}
           </h2>
           <p className="mt-1 text-xs text-[#465569] dark:text-[#AAB7C8]">
-            {loading || error ? "" : readingsOnly ? "Only recorded measurements are available. Visit details are unavailable." : seat && !todayVisit ? "Check the dashboard for your seat details." : todayVisit ? `${[t(todayVisit.triage_data?.chiefComplaint), t(todayVisit.reading_id ? "Vitals report ready" : "Report pending")].filter(Boolean).join(" · ")}` : t("Complete the symptom survey to start check-in and seat assignment.")}
+            {loading || error ? "" : readingsOnly ? t("Only recorded measurements are available. Visit details are unavailable.") : seat && !todayVisit ? t("Check the dashboard for your seat details.") : todayVisit ? `${[t(todayVisit.triage_data?.chiefComplaint), t(todayVisit.reading_id ? "Vitals report ready" : "Report pending")].filter(Boolean).join(" · ")}` : t("Complete the symptom survey to start check-in and seat assignment.")}
           </p>
         </div>
         {!loading && !error && !seat && !todayVisit && <button type="button" onClick={onStartCheckin} className="min-h-11 rounded-xl bg-[#1854CF] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1446B0]">{t("Start check-in")}</button>}
@@ -58,7 +58,7 @@ export default function VisitsAndReports({ visits = [], patient, readingsOnly, s
           </div>
         </div>
 
-        {error && <p role="alert" className="mb-3 text-sm text-rose-700 dark:text-rose-300">{error}</p>}
+        {error && <p role="alert" className="mb-3 text-sm text-rose-700 dark:text-rose-300">{t(error)}</p>}
         {loading ? (
           <p className="py-8 text-center text-sm text-[#465569] dark:text-[#AAB7C8]">{t("Loading your visit history…")}</p>
         ) : visits.length === 0 ? (
@@ -74,7 +74,7 @@ export default function VisitsAndReports({ visits = [], patient, readingsOnly, s
                 <summary className="list-none cursor-pointer rounded-xl p-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 focus-visible:outline-2 focus-visible:outline-blue-600">
                   <div className="flex items-center gap-3">
                     <time className="flex-1 text-sm font-semibold">
-                      {Number.isNaN(day.date.getTime()) ? "Date unavailable" : day.date.toLocaleDateString(language, { dateStyle: "medium" })}
+                      {Number.isNaN(day.date.getTime()) ? t("Date unavailable") : day.date.toLocaleDateString(language, { dateStyle: "medium" })}
                     </time>
                     <span className="text-xs text-slate-600 dark:text-slate-300">{visitCount(day.visits, t)}</span>
                     <ChevronDown aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-180" />

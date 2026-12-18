@@ -53,7 +53,7 @@ export default function ContactCarousel({ onBack }) {
 
   return (
     <section className="mx-auto max-w-4xl pt-4 sm:pt-10 text-center" aria-roledescription="carousel"
-      aria-label="Care team contacts" onKeyDown={e => {
+      aria-label={t("Care team contacts")} onKeyDown={e => {
         if (browsing && e.key === "Escape") { back(); return; }
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
         e.preventDefault();
@@ -120,7 +120,7 @@ export default function ContactCarousel({ onBack }) {
         ))}
         <button type="button" aria-label={t("Next contact")} className={arrow} onClick={() => move(1)}><ChevronRight size={20} /></button>
       </div>
-      <p className="sr-only" aria-live="polite">{t(cards[active].title)}, {active + 1} of {cards.length}</p>
+      <p className="sr-only" aria-live="polite">{t(cards[active].title)}, {active + 1} / {cards.length}</p>
       <p className="mx-auto mt-7 max-w-md text-sm leading-6 text-slate-600 dark:text-slate-300">
         {t("For urgent or worsening symptoms, notify OPD staff immediately or call local emergency services.")}
       </p>

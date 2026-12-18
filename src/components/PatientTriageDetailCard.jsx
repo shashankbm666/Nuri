@@ -53,16 +53,16 @@ const PRIORITY_CONFIGS = {
 
 const RED_FLAG_SHORT_LABELS = {
   difficultyBreathing: "Severe difficulty breathing",
-  severePain: "Severe pain (8-10)",
-  suddenOnset: "Sudden onset in last hour",
-  faintingOrSyncope: "Fainted / syncope"
+  severePain: "Severe pain (8–10)",
+  suddenOnset: "Sudden onset in the last hour",
+  faintingOrSyncope: "Fainting or near-fainting"
 };
 
 const RED_FLAG_FULL_QUESTIONS = {
   difficultyBreathing: "Severe difficulty breathing right now",
-  severePain: "Pain severe (8-10 out of 10)",
+  severePain: "Severe pain (8–10 out of 10)",
   suddenOnset: "Started suddenly in the last hour",
-  faintingOrSyncope: "Fainted or syncope sensation"
+  faintingOrSyncope: "Fainted or felt close to fainting"
 };
 
 function formatSurveyTime(raw) {

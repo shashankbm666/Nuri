@@ -408,7 +408,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
                   {searchQuery ? "No matching patients" : "No patients waiting"}
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  {searchQuery ? "Try another name or patient ID." : "Queue is connected and clear."}
+                  {searchQuery ? "Try another name or patient ID." : "The queue is connected and empty."}
                 </p>
               </div>
             ) : (
@@ -537,7 +537,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
                     <h3 id="patient-summary-heading" className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">Patient visit summary</h3>
                     <span className="text-[11px] text-slate-500 dark:text-slate-400">{new Date(latestPatientVisit.occurred_at).toLocaleString()}</span>
                   </div>
-                  <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">Patient reported: {latestPatientVisit.triage_data?.chiefComplaint || "Concern not recorded"}</p>
+                  <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">Reported concern: {latestPatientVisit.triage_data?.chiefComplaint || "Concern not recorded"}</p>
                   {latestPatientVisit.triage_data?.additionalSymptoms?.length > 0 && <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Additional symptoms: {latestPatientVisit.triage_data.additionalSymptoms.join(", ")}</p>}
                   {latestPatientVisit.reading_id ? (
                     <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">Latest readings for this visit: HR {latestPatientVisit.heart_rate ?? "—"} bpm · SpO₂ {latestPatientVisit.spo2 ?? "—"}% · Temp {latestPatientVisit.temperature ?? "—"} °C</p>
@@ -573,7 +573,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                   {[
                     { key: "hr", label: "Heart Rate", icon: Heart, color: "text-rose-500" },
-                    { key: "spo2", label: "Oxygen SpO₂", icon: Activity, color: "text-sky-500" },
+                    { key: "spo2", label: "Oxygen saturation (SpO₂)", icon: Activity, color: "text-sky-500" },
                     { key: "temp", label: "Temperature", icon: Thermometer, color: "text-amber-500" },
                     { key: "bp", label: "Blood Pressure", icon: Activity, color: "text-indigo-500" },
                   ].map(({ key, label, icon: Icon, color }) => {

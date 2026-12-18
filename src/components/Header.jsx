@@ -14,7 +14,7 @@ export default function Header({
   devAction = null
 }) {
   const { t } = useLanguage();
-  const firstName = patient?.name?.split(" ")[0] || "Patient";
+  const firstName = patient?.name?.split(" ")[0] || t("Patient");
 
   return (
     <header className="sticky top-0 z-20 flex items-center justify-between px-4 sm:px-8 py-4 border-b border-[#E2E8F0] dark:border-[#253247] bg-[#F5F7FA] dark:bg-[#101722] transition-colors">
@@ -43,7 +43,7 @@ export default function Header({
 
         <div
           className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#182231] border border-[#E2E8F0] dark:border-[#253247] text-xs text-[#465569] dark:text-[#AAB7C8]"
-          title={sensorConnected ? "Station connected" : "Station disconnected"}
+          title={t(sensorConnected ? "Station connected" : "Station disconnected")}
         >
           <span className={`w-2 h-2 rounded-full ${
             sensorConnected ? "bg-emerald-500" : "bg-slate-400"
@@ -57,7 +57,7 @@ export default function Header({
           <button
             onClick={onSwitchRole}
             className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#182231] border border-[#E2E8F0] dark:border-[#253247] flex items-center gap-1.5 text-xs font-medium text-[#465569] hover:text-[#172334] dark:text-[#AAB7C8] dark:hover:text-[#F2F5FA] transition-colors cursor-pointer"
-            title="Switch portal or logout"
+            title={t("Switch portal or log out")}
           >
             <LogOut className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{t("Exit")}</span>

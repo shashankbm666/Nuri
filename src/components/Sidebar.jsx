@@ -67,7 +67,7 @@ export default function Sidebar({
       </div>
 
       {/* Navigation List: Linear-style blue-tinted active row with label in both themes */}
-      <nav aria-label="Primary navigation" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+      <nav aria-label={t("Primary navigation")} className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -105,7 +105,7 @@ export default function Sidebar({
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#465569] dark:text-[#AAB7C8] hover:text-[#172334] dark:hover:text-[#F2F5FA] hover:bg-[#F5F7FA] dark:hover:bg-[#101722]/60 transition-colors"
           >
             <LogOut className="w-4 h-4" />
-            <span>Exit / Switch User</span>
+            <span>{t("Switch user")}</span>
           </Link>
         )}
 

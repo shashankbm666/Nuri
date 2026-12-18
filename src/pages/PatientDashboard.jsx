@@ -293,7 +293,7 @@ function Dashboard({ darkMode, setDarkMode, display }) {
         setSeatError("Could not assign a seat right now. Please inform the front desk.");
       }
     } catch {
-      setSeatError("Could not reach server. Please inform the front desk.");
+      setSeatError("Could not reach the server. Please inform the front desk.");
     } finally {
       setSeatLoading(false);
     }
@@ -602,7 +602,7 @@ function Dashboard({ darkMode, setDarkMode, display }) {
                       <span className="text-xs font-medium text-[#465569] dark:text-[#AAB7C8]">{vital.unit}</span>
                     </div>
 
-                    <p className="text-xs text-[#465569] dark:text-[#AAB7C8] mt-3">{vital.range.replace("Normal", t("Normal"))}</p>
+                    <p className="text-xs text-[#465569] dark:text-[#AAB7C8] mt-3">{vital.range.replace("Normal", t("Normal range"))}</p>
                   </div>
                 ))}
               </div>
@@ -634,7 +634,7 @@ function Dashboard({ darkMode, setDarkMode, display }) {
                           <div className="text-sm font-semibold text-[#172334] dark:text-[#F2F5FA] mt-0.5">{spo2Value}%</div>
                         </div>
                         <div className="p-3 rounded-xl bg-[#F5F7FA] dark:bg-[#101722] border border-[#E2E8F0] dark:border-[#253247]">
-                          <div className="text-[11px] text-[#465569] dark:text-[#AAB7C8]">Temp</div>
+                          <div className="text-[11px] text-[#465569] dark:text-[#AAB7C8]">{t("Temperature")}</div>
                           <div className="text-sm font-semibold text-[#172334] dark:text-[#F2F5FA] mt-0.5">{tempValue}°C</div>
                         </div>
                       </div>

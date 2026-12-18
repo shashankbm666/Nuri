@@ -174,21 +174,21 @@ export default function SymptomSurvey({
             {t("Information Recorded")}
           </h3>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 font-normal leading-relaxed">
-            Your symptom survey has been recorded and securely synchronized with the attending OPD physician station.
+            {t("Your symptom survey has been recorded.")}
           </p>
         </div>
 
         <div className="max-w-xs mx-auto p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200/80 dark:border-zinc-700/60 text-xs text-slate-600 dark:text-zinc-300 text-left space-y-1.5">
           <div className="flex justify-between">
-            <span className="text-slate-400 dark:text-zinc-500 font-normal">Primary Concern:</span>
+            <span className="text-slate-400 dark:text-zinc-500 font-normal">{t("Primary concern")}:</span>
             <span className="font-medium text-slate-800 dark:text-zinc-200">{t(chiefComplaint)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-400 dark:text-zinc-500 font-normal">Severity Score:</span>
+            <span className="text-slate-400 dark:text-zinc-500 font-normal">{t("Severity score")}:</span>
             <span className="font-medium text-slate-800 dark:text-zinc-200">{severityRating} / 5</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-400 dark:text-zinc-500 font-normal">Status:</span>
+            <span className="text-slate-400 dark:text-zinc-500 font-normal">{t("Status")}:</span>
             <span className="font-medium text-emerald-600 dark:text-emerald-400">{t("Ready for Consultation")}</span>
           </div>
         </div>
