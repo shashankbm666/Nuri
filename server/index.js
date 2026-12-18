@@ -1,3 +1,4 @@
+import { reportDownload } from "./reportDownload.js";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -22,10 +23,53 @@ app.use(cors({
   },
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],
+  exposedHeaders: ["Content-Disposition"],
   credentials: true
 }));
 
 app.use(express.json());
+app.post("/api/reports/pdf", reportDownload);
+
+// Detect both migration columns once. Restart after migrating to enable linked reports.
+const historyReady = pool.query(`
+  SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'robot_jobs'::regclass
+    AND attname = 'triage_data' AND NOT attisdropped)
+  AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'readings'::regclass
+    AND attname = 'robot_job_id' AND NOT attisdropped) AS ready
+`).then(result => result.rows[0].ready).catch(() => {
+  console.warn("Visit schema unavailable. Using legacy readings until restart.");
+  return false;
+});
+
+async function saveRobotReading(job, hr, sp, tp) {
+  if (await historyReady) {
+    return pool.query(
+      `INSERT INTO readings (patient_id, robot_job_id, heart_rate, spo2, temperature, source)
+       VALUES ($1, $2, $3, $4, $5, 'nuri_robot') RETURNING *`,
+      [job.patient_id, job.id, hr, sp, tp]
+    );
+  }
+  return pool.query(
+    `INSERT INTO readings (patient_id, heart_rate, spo2, temperature, source)
+     VALUES ($1, $2, $3, $4, 'nuri_robot') RETURNING *`,
+    [job.patient_id, hr, sp, tp]
+  );
+}
+
+function normalizeTriageData(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const allowedFlags = ["difficultyBreathing", "severePain", "suddenOnset", "faintingOrSyncope"];
+  const redFlags = Object.fromEntries(allowedFlags
+    .filter((key) => typeof value.redFlags?.[key] === "boolean")
+    .map((key) => [key, value.redFlags[key]]));
+  return {
+    chiefComplaint: typeof value.chiefComplaint === "string" ? value.chiefComplaint.trim().slice(0, 300) : "",
+    redFlags,
+    severityRating: Number.isInteger(value.severityRating) && value.severityRating >= 1 && value.severityRating <= 5 ? value.severityRating : null,
+    additionalSymptoms: Array.isArray(value.additionalSymptoms) ? value.additionalSymptoms.filter((item) => typeof item === "string").slice(0, 12).map((item) => item.trim().slice(0, 60)) : [],
+    computedPriority: ["red", "orange", "yellow", "green", "blue"].includes(value.computedPriority) ? value.computedPriority : "blue",
+  };
+}
 
 // ── Health Check ──────────────────────────────────────────────────────────────
 app.get("/api/health", async (req, res) => {
@@ -324,6 +368,44 @@ app.get("/api/patients/:sub/readings", async (req, res) => {
   }
 });
 
+// Visit history is based on persisted robot jobs; older readings remain visible
+// as readings without visit metadata until they can be linked to a visit.
+app.get("/api/patients/:sub/visits", async (req, res) => {
+  if (!await historyReady) return res.status(501).json({ error: "Visit links unavailable" });
+  const { sub } = req.params;
+  try {
+    const result = await pool.query(
+      `WITH patient AS (
+         SELECT id FROM patients WHERE auth0_sub = $1
+       ), visit_rows AS (
+         SELECT j.id::text AS id, j.id AS visit_id, j.created_at AS occurred_at,
+                j.status, j.destination AS seat, j.priority, j.triage_data,
+                r.id AS reading_id, r.heart_rate, r.spo2, r.temperature, r.source,
+                r.timestamp AS reading_at, false AS legacy_reading
+         FROM robot_jobs j
+         JOIN patient p ON p.id = j.patient_id
+         LEFT JOIN LATERAL (
+           SELECT id, heart_rate, spo2, temperature, source, timestamp
+           FROM readings WHERE robot_job_id = j.id AND patient_id = j.patient_id
+           ORDER BY timestamp DESC LIMIT 1
+         ) r ON true
+         UNION ALL
+         SELECT ('reading-' || r.id)::text, NULL::integer, r.timestamp,
+                'recorded', NULL, NULL, NULL, r.id, r.heart_rate,
+                r.spo2, r.temperature, r.source, r.timestamp, true
+         FROM readings r JOIN patient p ON p.id = r.patient_id
+         WHERE r.robot_job_id IS NULL
+       )
+       SELECT * FROM visit_rows ORDER BY occurred_at DESC LIMIT 200`,
+      [sub]
+    );
+    res.json({ data: result.rows });
+  } catch (err) {
+    console.error("[GET /api/patients/:sub/visits]", err.message);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 
 // ════════════════════════════════════════════════════════════════════════════
 // SEAT MANAGEMENT
@@ -368,6 +450,7 @@ app.get("/api/seats", async (req, res) => {
 // Body: { auth0_sub, priority: "red"|"orange"|"yellow"|"green"|"blue" }
 app.post("/api/seats/assign", async (req, res) => {
   const { auth0_sub, priority } = req.body;
+  const triageData = await historyReady ? normalizeTriageData(req.body.triage_data) : null;
   if (!auth0_sub) return res.status(400).json({ error: "auth0_sub is required" });
   if (!priority)  return res.status(400).json({ error: "priority is required" });
 
@@ -389,13 +472,18 @@ app.post("/api/seats/assign", async (req, res) => {
       // Already assigned — return existing seat
       const seat = existing.rows[0];
       const job = await pool.query(
-        "SELECT * FROM robot_jobs WHERE patient_id = $1 ORDER BY created_at DESC LIMIT 1",
+        `SELECT * FROM robot_jobs WHERE patient_id = $1 AND status != 'complete'
+         ORDER BY created_at DESC LIMIT 1`,
         [patient_id]
       );
+      if (job.rows[0] && triageData) {
+        await pool.query("UPDATE robot_jobs SET triage_data = $2 WHERE id = $1", [job.rows[0].id, JSON.stringify(triageData)]);
+      }
       return res.json({
         seat: seat.name,
         seat_id: seat.id,
         job_id: job.rows[0]?.id || null,
+        visit_id: job.rows[0]?.id || null,
         job_status: job.rows[0]?.status || 'waiting_dispatch',
         already_assigned: true,
       });
@@ -451,7 +539,11 @@ app.post("/api/seats/assign", async (req, res) => {
 
     // Create robot job in 'waiting_dispatch' state:
     // Allows the patient to walk over and sit down comfortably before motors run.
-    const jobRes = await pool.query(
+    const jobRes = triageData ? await pool.query(
+      `INSERT INTO robot_jobs (patient_id, patient_name, destination, status, priority, triage_data)
+       VALUES ($1, $2, $3, 'waiting_dispatch', $4, $5) RETURNING id`,
+      [patient_id, patient_name, assignedSeat.name, priority, JSON.stringify(triageData)]
+    ) : await pool.query(
       `INSERT INTO robot_jobs (patient_id, patient_name, destination, status, priority)
        VALUES ($1, $2, $3, 'waiting_dispatch', $4) RETURNING id`,
       [patient_id, patient_name, assignedSeat.name, priority]
@@ -462,6 +554,7 @@ app.post("/api/seats/assign", async (req, res) => {
       seat: assignedSeat.name,
       seat_id: assignedSeat.id,
       job_id: jobRes.rows[0].id,
+      visit_id: jobRes.rows[0].id,
       job_status: 'waiting_dispatch',
       patient_name,
     });
@@ -751,11 +844,7 @@ app.post("/api/robot/jobs/:id/complete", async (req, res) => {
     await pool.query("BEGIN");
 
     // Insert reading linked to patient
-    const readingRes = await pool.query(
-      `INSERT INTO readings (patient_id, heart_rate, spo2, temperature, source)
-       VALUES ($1, $2, $3, $4, 'nuri_robot') RETURNING *`,
-      [job.patient_id, hr, sp, tp]
-    );
+    const readingRes = await saveRobotReading(job, hr, sp, tp);
 
     // Mark job complete
     await pool.query(
@@ -851,11 +940,7 @@ app.post("/api/robot/vitals", async (req, res) => {
     await pool.query("BEGIN");
 
     // Insert reading linked to patient
-    const readingRes = await pool.query(
-      `INSERT INTO readings (patient_id, heart_rate, spo2, temperature, source)
-       VALUES ($1, $2, $3, $4, 'nuri_robot') RETURNING *`,
-      [job.patient_id, hr, sp, tp]
-    );
+    const readingRes = await saveRobotReading(job, hr, sp, tp);
 
     // Mark job complete
     await pool.query(
@@ -903,6 +988,7 @@ app.get("/", (req, res) => {
       "GET  /api/readings/unassigned",
       "PATCH /api/readings/:id/assign",
       "GET  /api/patients/:sub/readings",
+      "GET  /api/patients/:sub/visits             (visit history with linked reports)",
       "GET  /api/seats                          (seat map)",
       "POST /api/seats/assign                   (assign seat by triage priority)",
       "PATCH /api/seats/:name/release           (release seat on discharge)",

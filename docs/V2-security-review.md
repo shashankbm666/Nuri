@@ -25,4 +25,4 @@ New regression fixtures use dummy-a/dummy-b identifiers. Local browser review us
 
 ## Outgoing changes
 
-The old server is unchanged. No new credential is required for this UI port. The outgoing commit must be scanned for added credential literals before push; removed credential text remains present in existing history and in the sanitization diff. Secrets are intentionally omitted from this report.
+The earlier UI port commit was scanned before push and had no added credential literals. The visit-history changes add only a database migration and UI/API code; their staged additions will also be checked before push. Secrets are intentionally omitted from this report.

@@ -1,7 +1,9 @@
+import { useLanguage } from "../context/patientLanguage";
 import React from "react";
 import {
   LayoutDashboard,
   FileText,
+  CalendarDays,
   PhoneCall,
   Settings,
   X,
@@ -17,9 +19,11 @@ export default function Sidebar({
   setMobileOpen,
   onLogout
 }) {
+  const { t } = useLanguage();
   const topNavItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { id: "survey", label: "Symptom Survey", icon: FileText },
+    { id: "visits", label: "Visits & reports", icon: CalendarDays },
   ];
 
   const bottomNavItems = [
@@ -47,7 +51,7 @@ export default function Sidebar({
               Nuri
             </span>
             <p className="text-[11px] text-[#465569] dark:text-[#AAB7C8]">
-              Vitals Station
+              {t("Vitals Station")}
             </p>
           </div>
         </Link>
@@ -56,14 +60,14 @@ export default function Sidebar({
         <button
           onClick={() => setMobileOpen(false)}
           className="lg:hidden p-1 text-[#465569] hover:text-[#172334] dark:text-[#AAB7C8] dark:hover:text-[#F2F5FA] rounded-lg"
-          aria-label="Close navigation"
+          aria-label={t("Close navigation")}
         >
           <X className="w-5 h-5" />
         </button>
       </div>
 
       {/* Navigation List: Linear-style blue-tinted active row with label in both themes */}
-      <nav aria-label="Primary navigation" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+      <nav aria-label={t("Primary navigation")} className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -79,7 +83,7 @@ export default function Sidebar({
               }`}
             >
               <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-[#1854CF] dark:text-[#8AB4FF]" : "text-[#465569] dark:text-[#AAB7C8]"}`} />
-              <span>{item.label}</span>
+              <span>{t(item.label)}</span>
             </button>
           );
         })}
@@ -93,7 +97,7 @@ export default function Sidebar({
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#465569] dark:text-[#AAB7C8] hover:text-[#172334] dark:hover:text-[#F2F5FA] hover:bg-[#F5F7FA] dark:hover:bg-[#101722]/60 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
-            <span>Exit / Logout</span>
+            <span>{t("Exit / Logout")}</span>
           </button>
         ) : (
           <Link
@@ -101,12 +105,12 @@ export default function Sidebar({
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#465569] dark:text-[#AAB7C8] hover:text-[#172334] dark:hover:text-[#F2F5FA] hover:bg-[#F5F7FA] dark:hover:bg-[#101722]/60 transition-colors"
           >
             <LogOut className="w-4 h-4" />
-            <span>Exit / Switch User</span>
+            <span>{t("Switch user")}</span>
           </Link>
         )}
 
         <div className="px-3 text-[11px] text-[#465569] dark:text-[#AAB7C8]">
-          Pre-Consultation Prototype
+          {t("Pre-Consultation Prototype")}
         </div>
       </div>
     </div>
@@ -123,7 +127,7 @@ export default function Sidebar({
       {mobileOpen && (
         <div
           onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 lg:hidden transition-opacity cursor-pointer"
+          className="scrim fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 lg:hidden transition-opacity cursor-pointer"
           aria-hidden="true"
         />
       )}

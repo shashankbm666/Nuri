@@ -13,7 +13,6 @@ import {
   AlertTriangle,
   Inbox,
   UserCheck,
-  Loader2,
   MapPin,
   SlidersHorizontal,
   WifiOff,
@@ -60,6 +59,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
   const [robotMessage, setRobotMessage] = useState("");
   // Backend polling & connection state
   const [readingResult, setReadingResult] = useState(null);
+  const [patientVisitResult, setPatientVisitResult] = useState(null);
   const [unassignedReadings, setUnassignedReadings] = useState([]);
   const [seats, setSeats] = useState(null);
   const [queueOnline, setQueueOnline] = useState(true);
@@ -96,7 +96,29 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
     ? normalizedVisits.find((p) => p.id === selectedPatientId) || null
     : null;
 
+  useEffect(() => {
+    let active = true;
+    const auth0Sub = selectedPatient?.auth0Sub;
+    setPatientVisitResult(null);
+    if (!auth0Sub) return undefined;
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const response = await fetch(`${BACKEND_URL}/api/patients/${encodeURIComponent(auth0Sub)}/visits`, { signal: controller.signal });
+        if (!response.ok) return;
+        const json = await response.json();
+        if (active) setPatientVisitResult({ auth0Sub, visits: Array.isArray(json.data) ? json.data : [] });
+      } catch {
+        // The existing patient and reading panels remain available if history is offline.
+      }
+    };
+    load();
+    return () => { active = false; controller.abort(); };
+  }, [selectedPatient?.auth0Sub]);
+
   const backendReadings = readingResult && readingResult.auth0Sub === selectedPatient?.auth0Sub ? readingResult.data : [];
+  const patientVisits = selectedPatient?.auth0Sub && patientVisitResult?.auth0Sub === selectedPatient.auth0Sub ? patientVisitResult.visits : [];
+  const latestPatientVisit = patientVisits.find((visit) => !visit.legacy_reading) || null;
 
   const fetchUnassignedReadings = useCallback(async () => {
     try {
@@ -266,14 +288,15 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
           </button>
 
           {/* Account Menu (Theme & Switch Role) */}
-          <div className="relative">
+          <div className="relative" onKeyDown={e => { if (e.key === "Escape") setAccountMenuOpen(false); }}>
+            {accountMenuOpen && <div aria-hidden="true" className="scrim fixed inset-0 bg-slate-950/30" onClick={() => setAccountMenuOpen(false)} />}
             <button
               type="button"
               onClick={() => {
                 setAccountMenuOpen((v) => !v);
               }}
               aria-expanded={accountMenuOpen}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+              className={`relative px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                 darkMode
                   ? "border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
@@ -285,7 +308,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
             </button>
 
             {accountMenuOpen && (
-              <div className={`absolute right-0 mt-1.5 w-44 rounded-xl border shadow-lg p-1.5 z-40 space-y-1 ${
+              <div className={`menu-pop absolute right-0 mt-1.5 w-44 rounded-xl border shadow-lg p-1.5 z-40 space-y-1 ${
                 darkMode ? "bg-slate-900 border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"
               }`}>
                 <button
@@ -364,9 +387,9 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
             </div>
 
             {queueLoading ? (
-              <div className="py-10 text-center space-y-2">
-                <Loader2 className="w-5 h-5 animate-spin text-slate-500 mx-auto" />
-                <p className="text-xs text-slate-600 dark:text-slate-400">Loading patients…</p>
+              <div role="status" className="space-y-2.5">
+                <span className="sr-only">Loading patients…</span>
+                {[1, 2, 3].map(i => <div key={i} className="skeleton h-28" />)}
               </div>
             ) : !isEffectiveOnline && visibleQueue.length === 0 ? (
               <div className="py-10 px-4 text-center space-y-1.5 rounded-xl border border-dashed border-amber-300 dark:border-amber-800">
@@ -385,11 +408,11 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
                   {searchQuery ? "No matching patients" : "No patients waiting"}
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  {searchQuery ? "Try another name or patient ID." : "Queue is connected and clear."}
+                  {searchQuery ? "Try another name or patient ID." : "The queue is connected and empty."}
                 </p>
               </div>
             ) : (
-              <div className="space-y-2.5">
+              <div className="handoff space-y-2.5">
                 {visibleQueue.map((pat) => {
                   const isSelected = selectedPatient?.id === pat.id;
                   const priority = (pat.triage?.computedPriority || "blue").toUpperCase();
@@ -447,7 +470,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
 
         {/* Right Column: One-Screen Patient Summary */}
         <section className="lg:col-span-7 space-y-4">
-          {selectedPatient ? (
+          {queueLoading ? <div className="skeleton h-56" /> : selectedPatient ? (
             <>
               {/* Pinned Patient Identity + Visit ID + Primary Step Action */}
               <div className={`rounded-2xl p-5 border ${
@@ -506,6 +529,23 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
               {/* Reported Symptoms (priority shown once in header above) */}
               <PatientTriageDetailCard surveyData={selectedPatient.triage} darkMode={darkMode} hidePriority />
 
+              {latestPatientVisit && (
+                <section className={`rounded-2xl p-4 border ${
+                  darkMode ? "bg-[#182231] border-[#253247]" : "bg-white border-[#E2E8F0] shadow-2xs"
+                }`} aria-labelledby="patient-summary-heading">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 id="patient-summary-heading" className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">Patient visit summary</h3>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">{new Date(latestPatientVisit.occurred_at).toLocaleString()}</span>
+                  </div>
+                  <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">Reported concern: {latestPatientVisit.triage_data?.chiefComplaint || "Concern not recorded"}</p>
+                  {latestPatientVisit.triage_data?.additionalSymptoms?.length > 0 && <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Additional symptoms: {latestPatientVisit.triage_data.additionalSymptoms.join(", ")}</p>}
+                  {latestPatientVisit.reading_id ? (
+                    <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">Latest readings for this visit: HR {latestPatientVisit.heart_rate ?? "—"} bpm · SpO₂ {latestPatientVisit.spo2 ?? "—"}% · Temp {latestPatientVisit.temperature ?? "—"} °C</p>
+                  ) : <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">No vitals report is linked to this visit yet.</p>}
+                  <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">Recorded information only; use clinical judgment.</p>
+                </section>
+              )}
+
               {/* This visit's vitals + Previous readings link */}
               <div className={`rounded-2xl p-5 border space-y-4 ${
                 darkMode ? "bg-[#182231] border-[#253247]" : "bg-white border-[#E2E8F0] shadow-2xs"
@@ -533,7 +573,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                   {[
                     { key: "hr", label: "Heart Rate", icon: Heart, color: "text-rose-500" },
-                    { key: "spo2", label: "Oxygen SpO₂", icon: Activity, color: "text-sky-500" },
+                    { key: "spo2", label: "Oxygen saturation (SpO₂)", icon: Activity, color: "text-sky-500" },
                     { key: "temp", label: "Temperature", icon: Thermometer, color: "text-amber-500" },
                     { key: "bp", label: "Blood Pressure", icon: Activity, color: "text-indigo-500" },
                   ].map(({ key, label, icon: Icon, color }) => {
@@ -651,7 +691,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
       {opsOpen && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
+            className="scrim fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
             onClick={() => setOpsOpen(false)}
             aria-hidden="true"
           />

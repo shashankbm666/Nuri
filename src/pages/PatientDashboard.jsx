@@ -1,3 +1,7 @@
+import { useLanguage } from "../context/patientLanguage";
+import PatientSettings, { PatientDisplay } from "../components/PatientSettings";
+import ContactCarousel from "../components/ContactCarousel";
+import DashboardSkeleton from "../components/DashboardSkeleton";
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import Sidebar from "../components/Sidebar";
@@ -5,6 +9,7 @@ import Header from "../components/Header";
 import PatientProfile from "../components/PatientProfile";
 import SymptomSurvey from "../components/SymptomSurvey";
 import PatientOnboardingModal, { generatePatientId } from "../components/PatientOnboardingModal";
+import VisitsAndReports from "../components/VisitsAndReports";
 import { getLatestVitalsForPatient } from "../services/vitalsService";
 import { useAuth } from "../auth/AuthProvider";
 import { useOpd } from "../context/OpdContext";
@@ -12,7 +17,12 @@ import { ChevronRight, Loader2, MapPin, AlertCircle, Bot } from "lucide-react";
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
 
-export default function PatientDashboard({ darkMode, setDarkMode }) {
+export default function PatientDashboard(props) {
+  return <PatientDisplay>{display => <Dashboard {...props} display={display} />}</PatientDisplay>;
+}
+
+function Dashboard({ darkMode, setDarkMode, display }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const { registerOrUpdatePatientInQueue } = useOpd();
@@ -53,6 +63,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
             name: data.full_name,
             email: data.email,
             avatarUrl: user.picture || null,
+            sex: data.sex,
             gender: data.gender || "—",
             age: data.age || "—",
             weight: data.weight_kg ? `${data.weight_kg} kg` : "—",
@@ -149,6 +160,56 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
   const [seatInfo, setSeatInfo] = useState(null);
   const [seatLoading, setSeatLoading] = useState(false);
   const [seatError, setSeatError] = useState(null);
+  const [visitRecordResult, setVisitRecordResult] = useState(null);
+  const [visitsLoading, setVisitsLoading] = useState(false);
+  const [visitsError, setVisitsError] = useState(null);
+
+  useEffect(() => {
+    const auth0Sub = patient?.auth0Sub;
+    if (!auth0Sub || activeTab !== "visits") return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const base = BACKEND_URL + "/api/patients/" + encodeURIComponent(auth0Sub);
+    let timer;
+    let legacy = false;
+    setVisitsLoading(true);
+    setVisitsError(null);
+    setVisitRecordResult(null);
+
+    async function loadVisits() {
+      try {
+        let response;
+        if (!legacy) {
+          response = await fetch(base + "/visits", { signal });
+          legacy = [404, 501].includes(response.status);
+        }
+        if (legacy) response = await fetch(base + "/readings?limit=200", { signal });
+        if (!response.ok) throw new Error("History unavailable");
+        const { data } = await response.json();
+        if (!Array.isArray(data)) throw new Error("Invalid history");
+        if (signal.aborted) return;
+        const records = legacy ? data.map(row => ({
+          ...row, id: "reading-" + row.id, reading_id: row.id,
+          occurred_at: row.timestamp, reading_at: row.timestamp, legacy_reading: true,
+        })) : data;
+        setVisitRecordResult({ auth0Sub, data: records, legacy });
+        setVisitsError(null);
+      } catch {
+        if (!signal.aborted) setVisitsError("Visit history is temporarily unavailable. Please try again shortly.");
+      } finally {
+        if (!signal.aborted) {
+          setVisitsLoading(false);
+          timer = setTimeout(loadVisits, 15000);
+        }
+      }
+    }
+
+    loadVisits();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [patient?.auth0Sub, activeTab]);
+
+  const history = patient?.auth0Sub && visitRecordResult?.auth0Sub === patient.auth0Sub
+    ? visitRecordResult : null;
 
   // Survey is always cleared on login — fresh survey every visit.
   // Profile (height/weight) is asked only once (onboarding).
@@ -220,6 +281,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
         body: JSON.stringify({
           auth0_sub: patient.auth0Sub,
           priority: record.computedPriority,
+          triage_data: record,
         }),
       });
       const json = await res.json();
@@ -231,7 +293,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
         setSeatError("Could not assign a seat right now. Please inform the front desk.");
       }
     } catch {
-      setSeatError("Could not reach server. Please inform the front desk.");
+      setSeatError("Could not reach the server. Please inform the front desk.");
     } finally {
       setSeatLoading(false);
     }
@@ -353,16 +415,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
   };
 
   // Loading state while backend check runs
-  if (profileLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#fbfbfd] dark:bg-black">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
-          <p className="text-sm text-slate-500 dark:text-zinc-400">Loading your profile…</p>
-        </div>
-      </div>
-    );
-  }
+  if (profileLoading) return <DashboardSkeleton />;
 
   const cardClass = darkMode
     ? "rounded-2xl bg-[#182231] border border-[#253247]"
@@ -405,7 +458,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
           setMobileOpen={setMobileOpen}
           onSwitchRole={handleLogout}
           sensorConnected={true}
-          lastSyncedText={latestReading ? latestReading.syncedAgoText : "No reading on file"}
+          lastSyncedText={latestReading ? latestReading.syncedAgoText : t("No reading on file")}
           devAction={
             import.meta.env.DEV ? (
               <button
@@ -423,7 +476,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
           }
         />
 
-        <main className="px-4 sm:px-8 py-6 max-w-6xl w-full mx-auto space-y-5 flex-1">
+        <main className="handoff px-4 sm:px-8 py-6 max-w-6xl w-full mx-auto space-y-5 flex-1">
           {activeTab === "dashboard" ? (
             <div className="space-y-5">
               {/* 1. First Card: Clear Next Step (Survey / Seat & Robot Dispatch) */}
@@ -431,32 +484,32 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
                 {seatLoading ? (
                   <div className="flex items-center gap-3">
                     <Loader2 className="w-5 h-5 animate-spin text-[#1854CF] dark:text-[#8AB4FF] shrink-0" />
-                    <p className="text-sm font-medium">Assigning your waiting seat…</p>
+                    <p className="text-sm font-medium">{t("Assigning your waiting seat…")}</p>
                   </div>
                 ) : seatInfo ? (
                   <>
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-semibold uppercase tracking-wide text-[#465569] dark:text-[#AAB7C8]">
-                          Next Step
+                          {t("Next Step")}
                         </span>
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1854CF]/10 text-[#1854CF] dark:bg-[#8AB4FF]/15 dark:text-[#8AB4FF] text-xs font-semibold">
-                          <MapPin className="w-3 h-3" /> Seat {seatInfo.seat}
+                          <MapPin className="w-3 h-3" /> {t("Seat")} {seatInfo.seat}
                         </span>
                       </div>
                       <h2 className="text-base sm:text-lg font-semibold text-[#172334] dark:text-[#F2F5FA]">
                         {seatInfo.job_status === "complete"
-                          ? "Vitals collected"
+                          ? t("Vitals collected")
                           : seatInfo.job_status === "pending" || seatInfo.job_status === "in_progress"
-                            ? `NURI is on its way to Seat ${seatInfo.seat}`
-                            : `Take Seat ${seatInfo.seat} and call NURI`}
+                            ? t("NURI is on its way to Seat {seat}").replace("{seat}", seatInfo.seat)
+                            : t("Take Seat {seat} and call NURI").replace("{seat}", seatInfo.seat)}
                       </h2>
                       <p className="text-xs text-[#465569] dark:text-[#AAB7C8]">
                         {seatInfo.job_status === "complete"
-                          ? "Your doctor can now review your readings."
+                          ? t("Your doctor can now review your readings.")
                           : seatInfo.job_status === "pending" || seatInfo.job_status === "in_progress"
-                            ? "Please stay seated while the station arrives to take your vitals."
-                            : "Once seated, tap the button to start your pre-consultation vitals scan."}
+                            ? t("Please stay seated while the station arrives to take your vitals.")
+                            : t("Once seated, tap the button to start your pre-consultation vitals scan.")}
                       </p>
                     </div>
 
@@ -468,7 +521,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
                           className={`${primaryBtnClass} inline-flex items-center gap-2 disabled:opacity-60`}
                         >
                           {dispatching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bot className="w-4 h-4" />}
-                          <span>{dispatching ? "Calling NURI…" : "Call NURI to Take Reading"}</span>
+                          <span>{dispatching ? t("Calling NURI…") : t("Call NURI to Take Reading")}</span>
                         </button>
                       )}
 
@@ -478,7 +531,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
                           disabled={cancelling}
                           className="px-4 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#253247] text-xs font-semibold text-[#172334] dark:text-[#F2F5FA] hover:bg-[#F5F7FA] dark:hover:bg-[#101722] transition-colors cursor-pointer disabled:opacity-60"
                         >
-                          {cancelling ? "Recalling…" : "Cancel / Recall Robot"}
+                          {cancelling ? t("Recalling…") : t("Cancel / Recall Robot")}
                         </button>
                       )}
                     </div>
@@ -487,15 +540,15 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
                   <>
                     <div className="space-y-1">
                       <span className="text-xs font-semibold uppercase tracking-wide text-[#465569] dark:text-[#AAB7C8]">
-                        Next Step
+                        {t("Next Step")}
                       </span>
                       <h2 className="text-base sm:text-lg font-semibold text-[#172334] dark:text-[#F2F5FA]">
-                        {triageRecord ? "Symptom Survey Recorded" : "Complete Symptom Survey"}
+                        {triageRecord ? t("Symptom Survey Recorded") : t("Complete Symptom Survey")}
                       </h2>
                       <p className="text-xs text-[#465569] dark:text-[#AAB7C8]">
                         {triageRecord
-                          ? `Reported concern: ${triageRecord.chiefComplaint}`
-                          : "Tell us how you’re feeling to receive your seat assignment and vitals check."}
+                          ? `${t("Reported concern")}: ${t(triageRecord.chiefComplaint)}`
+                          : t("Tell us how you’re feeling to receive your seat assignment and vitals check.")}
                       </p>
                     </div>
 
@@ -503,7 +556,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
                       onClick={() => setActiveTab("survey")}
                       className={`${primaryBtnClass} inline-flex items-center gap-1.5 shrink-0`}
                     >
-                      <span>{triageRecord ? "Review / Update Survey" : "Start Symptom Survey"}</span>
+                      <span>{triageRecord ? t("Review / Update Survey") : t("Start Symptom Survey")}</span>
                       <ChevronRight className="w-4 h-4" />
                     </button>
                   </>
@@ -517,8 +570,8 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
                 }`}>
                   <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Seat Assignment Unavailable</p>
-                    <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">{seatError}</p>
+                    <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">{t("Seat Assignment Unavailable")}</p>
+                    <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">{t(seatError)}</p>
                   </div>
                 </div>
               )}
@@ -532,13 +585,13 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
                 ].map((vital) => (
                   <div key={vital.label} className={`${cardClass} p-5 flex flex-col justify-between`}>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-[#172334] dark:text-[#F2F5FA]">{vital.label}</span>
+                      <span className="text-sm font-medium text-[#172334] dark:text-[#F2F5FA]">{t(vital.label)}</span>
                       <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium ${
                         latestReading
                           ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
                           : "bg-[#F5F7FA] text-[#465569] dark:bg-[#101722] dark:text-[#AAB7C8]"
                       }`}>
-                        {latestReading ? "Recorded" : "Not measured yet"}
+                        {latestReading ? t("Recorded") : t("Not measured yet")}
                       </span>
                     </div>
 
@@ -549,7 +602,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
                       <span className="text-xs font-medium text-[#465569] dark:text-[#AAB7C8]">{vital.unit}</span>
                     </div>
 
-                    <p className="text-xs text-[#465569] dark:text-[#AAB7C8] mt-3">{vital.range}</p>
+                    <p className="text-xs text-[#465569] dark:text-[#AAB7C8] mt-3">{vital.range.replace("Normal", t("Normal range"))}</p>
                   </div>
                 ))}
               </div>
@@ -565,10 +618,10 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
                     <>
                       <div className="flex items-center justify-between mb-3">
                         <h3 className="text-sm font-semibold text-[#172334] dark:text-[#F2F5FA]">
-                          Recent Readings
+                          {t("Recent Readings")}
                         </h3>
                         <span className="text-xs text-[#465569] dark:text-[#AAB7C8]">
-                          {latestReading.syncedAgoText || "Synced"}
+                          {latestReading.syncedAgoText?.replace(/^Recorded/, t("Recorded")) || t("Recorded")}
                         </span>
                       </div>
                       <div className="grid grid-cols-3 gap-2.5 text-center my-auto">
@@ -581,7 +634,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
                           <div className="text-sm font-semibold text-[#172334] dark:text-[#F2F5FA] mt-0.5">{spo2Value}%</div>
                         </div>
                         <div className="p-3 rounded-xl bg-[#F5F7FA] dark:bg-[#101722] border border-[#E2E8F0] dark:border-[#253247]">
-                          <div className="text-[11px] text-[#465569] dark:text-[#AAB7C8]">Temp</div>
+                          <div className="text-[11px] text-[#465569] dark:text-[#AAB7C8]">{t("Temperature")}</div>
                           <div className="text-sm font-semibold text-[#172334] dark:text-[#F2F5FA] mt-0.5">{tempValue}°C</div>
                         </div>
                       </div>
@@ -589,10 +642,10 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
                   ) : (
                     <div className="my-auto text-center py-6 px-3 space-y-1.5">
                       <h3 className="text-sm font-semibold text-[#172334] dark:text-[#F2F5FA]">
-                        No readings yet
+                        {t("No readings yet")}
                       </h3>
                       <p className="text-xs text-[#465569] dark:text-[#AAB7C8] leading-relaxed">
-                        Your latest recorded vitals will appear here after a Nuri scan.
+                        {t("Your latest recorded vitals will appear here after a Nuri scan.")}
                       </p>
                     </div>
                   )}
@@ -605,77 +658,26 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
               onComplete={handleSurveyComplete}
               onCancel={() => setActiveTab("dashboard")}
             />
+          ) : activeTab === "visits" ? (
+            <VisitsAndReports
+              patient={patient}
+              visits={history?.data ?? []}
+              readingsOnly={history?.legacy}
+              seat={seatInfo?.seat}
+              loading={visitsLoading || (!history && !visitsError)}
+              error={visitsError}
+              cardClass={cardClass}
+              onStartCheckin={() => setActiveTab("survey")}
+            />
           ) : activeTab === "contact" ? (
-            <div className={`rounded-2xl p-8 sm:p-10 border max-w-xl mx-auto ${
-              darkMode ? "bg-zinc-900 border-zinc-800 text-zinc-300" : "bg-white border-slate-200 text-slate-600"
-            }`}>
-              <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">
-                Contact OPD Support
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed mb-5">
-                Use this channel for help with check-in, seat assignment, or the vitals station.
-              </p>
-              <div className="space-y-3 text-xs">
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/70 border border-slate-200/70 dark:border-zinc-700/60">
-                  <p className="font-semibold text-slate-900 dark:text-white">OPD Front Desk & Triage Station</p>
-                  <p className="text-slate-500 dark:text-zinc-400 mt-1">Ask the on-duty nursing or reception desk in the waiting area for immediate assistance.</p>
-                </div>
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/70 border border-slate-200/70 dark:border-zinc-700/60">
-                  <p className="font-semibold text-slate-900 dark:text-white">Technical Support</p>
-                  <p className="text-slate-500 dark:text-zinc-400 mt-1">Email: <span className="font-medium text-slate-700 dark:text-zinc-200">support@nuri-station.local</span> (prototype support placeholder)</p>
-                </div>
-                <p className="text-[11px] text-amber-700 dark:text-amber-300 pt-1">
-                  For urgent or worsening symptoms, notify OPD staff immediately or call local emergency services.
-                </p>
-              </div>
-              <button
-                onClick={() => setActiveTab("dashboard")}
-                className="mt-6 px-4 py-2 bg-slate-900 text-white dark:bg-white dark:text-zinc-900 rounded-xl text-xs font-medium cursor-pointer"
-              >
-                Return to Dashboard
-              </button>
-            </div>
+            <ContactCarousel onBack={() => setActiveTab("dashboard")} />
           ) : (
-            <div className={`rounded-2xl p-8 sm:p-10 border max-w-xl mx-auto ${
-              darkMode ? "bg-zinc-900 border-zinc-800 text-zinc-300" : "bg-white border-slate-200 text-slate-600"
-            }`}>
-              <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">
-                Settings
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-zinc-400 mb-5">
-                Manage your display preferences for this station.
-              </p>
-              <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-zinc-800/70 border border-slate-200/70 dark:border-zinc-700/60">
-                <div>
-                  <p className="text-sm font-medium text-slate-900 dark:text-white">Dark Mode</p>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400">Saved automatically on this device</p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={darkMode}
-                  onClick={() => setDarkMode((prev) => !prev)}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    darkMode
-                      ? "bg-white text-zinc-900"
-                      : "bg-slate-900 text-white"
-                  }`}
-                >
-                  {darkMode ? "On" : "Off"}
-                </button>
-              </div>
-              <button
-                onClick={() => setActiveTab("dashboard")}
-                className="mt-6 px-4 py-2 bg-slate-900 text-white dark:bg-white dark:text-zinc-900 rounded-xl text-xs font-medium cursor-pointer"
-              >
-                Return to Dashboard
-              </button>
-            </div>
+            <PatientSettings {...display} onBack={() => setActiveTab("dashboard")} />
           )}
         </main>
 
         <footer className="px-6 py-4 text-center text-xs text-[#465569] dark:text-[#AAB7C8] border-t border-[#E2E8F0] dark:border-[#253247]">
-          Nuri • Pre-Consultation Prototype
+          Nuri • {t("Pre-Consultation Prototype")}
         </footer>
       </div>
     </div>

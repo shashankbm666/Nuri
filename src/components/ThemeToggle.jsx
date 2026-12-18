@@ -1,3 +1,4 @@
+import { useLanguage } from "../context/patientLanguage";
 import React from 'react';
 import { Sun, Moon } from 'lucide-react';
 
@@ -15,6 +16,7 @@ export default function ThemeToggle({
   variant = 'button',
   className = ''
 }) {
+  const { t } = useLanguage();
   const toggleTheme = () => setDarkMode(!darkMode);
 
   if (variant === 'sidebar') {
@@ -78,8 +80,8 @@ export default function ThemeToggle({
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-      title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+      aria-label={t(darkMode ? "Switch to light mode" : "Switch to dark mode")}
+      title={t(darkMode ? "Switch to light mode" : "Switch to dark mode")}
       className={`flex items-center justify-center w-9 h-9 rounded-lg border cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1854CF] dark:focus-visible:ring-[#8AB4FF] focus-visible:ring-offset-2 ${
         darkMode
           ? 'bg-[#182231] text-[#F2F5FA] border-[#253247] hover:bg-[#1E2B3E]'

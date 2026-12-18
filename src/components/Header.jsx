@@ -1,3 +1,4 @@
+import { useLanguage } from "../context/patientLanguage";
 ﻿import React from "react";
 import { Menu, LogOut } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
@@ -12,25 +13,26 @@ export default function Header({
   lastSyncedText = "Sensor idle",
   devAction = null
 }) {
-  const firstName = patient?.name?.split(" ")[0] || "Patient";
+  const { t } = useLanguage();
+  const firstName = patient?.name?.split(" ")[0] || t("Patient");
 
   return (
     <header className="sticky top-0 z-20 flex items-center justify-between px-4 sm:px-8 py-4 border-b border-[#E2E8F0] dark:border-[#253247] bg-[#F5F7FA] dark:bg-[#101722] transition-colors">
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-3">
         <button
           onClick={() => setMobileOpen(true)}
           className="p-2 rounded-lg bg-white dark:bg-[#182231] border border-[#E2E8F0] dark:border-[#253247] text-[#465569] hover:text-[#172334] dark:text-[#AAB7C8] dark:hover:text-[#F2F5FA] lg:hidden cursor-pointer"
-          aria-label="Open navigation menu"
+          aria-label={t("Open navigation menu")}
         >
           <Menu className="w-5 h-5" />
         </button>
 
-        <div>
+        <div className="min-w-0 break-words">
           <h1 className="text-lg sm:text-xl font-semibold text-[#172334] dark:text-[#F2F5FA] tracking-tight leading-tight">
-            Welcome back, {firstName}
+            {t("Welcome back")}, {firstName}
           </h1>
-          <p className="text-xs text-[#465569] dark:text-[#AAB7C8] mt-0.5">
-            {lastSyncedText}
+          <p className="hidden sm:block text-xs text-[#465569] dark:text-[#AAB7C8] mt-0.5">
+            {lastSyncedText.replace(/^Recorded/, t("Recorded"))}
           </p>
         </div>
       </div>
@@ -41,12 +43,12 @@ export default function Header({
 
         <div
           className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#182231] border border-[#E2E8F0] dark:border-[#253247] text-xs text-[#465569] dark:text-[#AAB7C8]"
-          title={sensorConnected ? "Station connected" : "Station disconnected"}
+          title={t(sensorConnected ? "Station connected" : "Station disconnected")}
         >
           <span className={`w-2 h-2 rounded-full ${
             sensorConnected ? "bg-emerald-500" : "bg-slate-400"
           }`} />
-          <span>{sensorConnected ? "Online" : "Offline"}</span>
+          <span>{sensorConnected ? t("Online") : t("Offline")}</span>
         </div>
 
         <ThemeToggle darkMode={darkMode} setDarkMode={setDarkMode} variant="button" />
@@ -55,10 +57,10 @@ export default function Header({
           <button
             onClick={onSwitchRole}
             className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#182231] border border-[#E2E8F0] dark:border-[#253247] flex items-center gap-1.5 text-xs font-medium text-[#465569] hover:text-[#172334] dark:text-[#AAB7C8] dark:hover:text-[#F2F5FA] transition-colors cursor-pointer"
-            title="Switch portal or logout"
+            title={t("Switch portal or log out")}
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Exit</span>
+            <span className="hidden sm:inline">{t("Exit")}</span>
           </button>
         )}
 

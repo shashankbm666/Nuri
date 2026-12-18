@@ -82,6 +82,13 @@ async function migrate() {
   `);
   console.log('✓ robot_jobs table');
 
+  await pool.query(`
+    ALTER TABLE robot_jobs ADD COLUMN IF NOT EXISTS triage_data JSONB;
+    ALTER TABLE readings ADD COLUMN IF NOT EXISTS robot_job_id INTEGER REFERENCES robot_jobs(id) ON DELETE SET NULL;
+    CREATE INDEX IF NOT EXISTS idx_readings_robot_job_id ON readings(robot_job_id);
+  `);
+  console.log('✓ visit history fields');
+
   // ── verify ──────────────────────────────────────────────────────────────────
   const tables = await pool.query(`
     SELECT tablename FROM pg_tables

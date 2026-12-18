@@ -53,16 +53,16 @@ const PRIORITY_CONFIGS = {
 
 const RED_FLAG_SHORT_LABELS = {
   difficultyBreathing: "Severe difficulty breathing",
-  severePain: "Severe pain (8-10)",
-  suddenOnset: "Sudden onset in last hour",
-  faintingOrSyncope: "Fainted / syncope"
+  severePain: "Severe pain (8–10)",
+  suddenOnset: "Sudden onset in the last hour",
+  faintingOrSyncope: "Fainting or near-fainting"
 };
 
 const RED_FLAG_FULL_QUESTIONS = {
   difficultyBreathing: "Severe difficulty breathing right now",
-  severePain: "Pain severe (8-10 out of 10)",
+  severePain: "Severe pain (8–10 out of 10)",
   suddenOnset: "Started suddenly in the last hour",
-  faintingOrSyncope: "Fainted or syncope sensation"
+  faintingOrSyncope: "Fainted or felt close to fainting"
 };
 
 function formatSurveyTime(raw) {
@@ -135,6 +135,7 @@ export default function PatientTriageDetailCard({ surveyData, darkMode: _darkMod
 
           <button
             type="button"
+            aria-expanded={isExpanded}
             onClick={() => setIsExpanded(!isExpanded)}
             className="px-2.5 py-1 rounded-lg border border-slate-200/80 dark:border-slate-700/60 bg-white/80 dark:bg-slate-800/80 hover:bg-white dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-zinc-200 transition flex items-center gap-1 cursor-pointer shadow-2xs"
           >
@@ -149,8 +150,9 @@ export default function PatientTriageDetailCard({ surveyData, darkMode: _darkMod
       </div>
 
       {/* ── 2. Expanded State — Revealed below summary on click ── */}
-      {isExpanded && (
-        <div className="px-4 sm:px-5 pb-5 pt-3 border-t border-black/5 dark:border-white/10 space-y-4 animate-fade-in">
+      <div className="survey-details" aria-hidden={!isExpanded}>
+        <div className="overflow-hidden">
+        <div className="px-4 sm:px-5 pb-5 pt-3 border-t border-black/5 dark:border-white/10 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
             {/* Full 4-Question Red-Flag Screening List */}
             <div className="p-3.5 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 space-y-2">
@@ -231,7 +233,8 @@ export default function PatientTriageDetailCard({ surveyData, darkMode: _darkMod
             </div>
           </div>
         </div>
-      )}
+        </div>
+      </div>
     </div>
   );
 }
