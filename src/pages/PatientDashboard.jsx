@@ -54,6 +54,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
             name: data.full_name,
             email: data.email,
             avatarUrl: user.picture || null,
+            sex: data.sex,
             gender: data.gender || "—",
             age: data.age || "—",
             weight: data.weight_kg ? `${data.weight_kg} kg` : "—",
@@ -659,6 +660,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
             />
           ) : activeTab === "visits" ? (
             <VisitsAndReports
+              patient={patient}
               visits={history?.data ?? []}
               readingsOnly={history?.legacy}
               seat={seatInfo?.seat}

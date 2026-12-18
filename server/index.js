@@ -56,7 +56,9 @@ async function saveRobotReading(job, hr, sp, tp) {
 function normalizeTriageData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const allowedFlags = ["difficultyBreathing", "severePain", "suddenOnset", "faintingOrSyncope"];
-  const redFlags = Object.fromEntries(allowedFlags.map((key) => [key, value.redFlags?.[key] === true]));
+  const redFlags = Object.fromEntries(allowedFlags
+    .filter((key) => typeof value.redFlags?.[key] === "boolean")
+    .map((key) => [key, value.redFlags[key]]));
   return {
     chiefComplaint: typeof value.chiefComplaint === "string" ? value.chiefComplaint.trim().slice(0, 300) : "",
     redFlags,

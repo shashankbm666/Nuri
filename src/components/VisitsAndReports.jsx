@@ -34,10 +34,10 @@ function flaggedAnswers(visit) {
   return Object.entries(visit.triage_data?.redFlags || {}).filter(([, value]) => value === true).map(([key]) => labels[key] || key);
 }
 
-export default function VisitsAndReports({ visits = [], readingsOnly, seat, loading, error, cardClass, onStartCheckin }) {
+export default function VisitsAndReports({ visits = [], patient, readingsOnly, seat, loading, error, cardClass, onStartCheckin }) {
   const [fullReportId, setFullReportId] = useState(null);
   const groupedDays = groupByDay(visits);
-  const selectedReport = visits.find((visit) => visit.id === fullReportId && visit.reading_id);
+  const selectedReport = visits.find((visit) => visit.reading_id === fullReportId);
   const todayVisit = visits.find((visit) => {
     if (visit.legacy_reading) return false;
     const date = new Date(visit.occurred_at);
@@ -125,7 +125,7 @@ export default function VisitsAndReports({ visits = [], readingsOnly, seat, load
                         </div>
                       ) : <p className="mt-2 text-xs text-[#465569] dark:text-[#AAB7C8]">Vitals report not available for this visit yet.</p>}
                       {visit.reading_id && <p className="mt-2 text-[11px] text-[#465569] dark:text-[#AAB7C8]">Measured {formatDate(visit.reading_at)}</p>}
-                      {visit.reading_id && <button type="button" onClick={() => setFullReportId(visit.id)} className="mt-3 inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-300 underline underline-offset-2"><FileText className="w-4 h-4" />View full report</button>}
+                      {visit.reading_id && <button type="button" onClick={() => setFullReportId(visit.reading_id)} className="mt-3 inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-300 underline underline-offset-2"><FileText className="w-4 h-4" />View full report</button>}
                     </article>
                   ))}
                 </div>
@@ -135,7 +135,7 @@ export default function VisitsAndReports({ visits = [], readingsOnly, seat, load
         )}
       </section>
 
-      {selectedReport && <ReportViewer key={selectedReport.reading_id} visit={selectedReport} onClose={() => setFullReportId(null)} />}
+      {selectedReport && <ReportViewer key={selectedReport.reading_id} visit={selectedReport} patient={patient} onClose={() => setFullReportId(null)} />}
     </div>
   );
 }
