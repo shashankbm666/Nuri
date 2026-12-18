@@ -15,30 +15,43 @@ export default function DoctorPasswordModal({ onSuccess, onClose, darkMode }) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [shaking, setShaking] = useState(false);
   const inputRef = useRef(null);
   const previousFocusRef = useRef(null);
+  const abortRef = useRef(null);
 
   // Capture trigger element and auto-focus input when modal opens
   useEffect(() => {
     previousFocusRef.current = document.activeElement;
     const timer = setTimeout(() => inputRef.current?.focus(), 60);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      abortRef.current?.abort();
+    };
   }, []);
 
   const handleClose = () => {
+    abortRef.current?.abort();
     onClose();
     requestAnimationFrame(() => previousFocusRef.current?.focus?.());
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const ok = attemptLogin(password);
-    if (ok) {
+    if (submitting) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setSubmitting(true);
+    const errMsg = await attemptLogin(password, controller.signal);
+    if (controller.signal.aborted) return;
+    setSubmitting(false);
+    if (!errMsg) {
       setError("");
       onSuccess();
     } else {
-      setError("Incorrect password. Please try again.");
+      setError(errMsg);
       setPassword("");
       // Brief shake animation to signal wrong password
       setShaking(true);
@@ -143,13 +156,13 @@ export default function DoctorPasswordModal({ onSuccess, onClose, darkMode }) {
           {/* Submit */}
           <button
             type="submit"
-            disabled={!password.trim()}
+            disabled={!password.trim() || submitting}
             className="w-full py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer
               bg-slate-900 text-white hover:bg-slate-700
               dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white
               disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            Access Workstation
+            {submitting ? "Verifying..." : "Access Workstation"}
           </button>
         </form>
       </div>

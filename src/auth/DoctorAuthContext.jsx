@@ -1,55 +1,68 @@
-import React, { createContext, useContext, useState, useCallback } from "react";
+import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
 
-/**
- * ============================================================================
- * Doctor Auth Context — Shared Admin Password Gate
- * ============================================================================
- *
- * This is a simple shared-password session gate, NOT tied to individual doctor
- * identities. Designed for a shared-device OPD workstation.
- *
- * ⚠️  TEMPORARY: The password below ("[removed]") is a plain-text placeholder.
- * Replace with a backend-verified hashed password before any real deployment.
- * See: POST /api/doctor/auth with bcrypt-hashed check on the Express server.
- */
-
-// TODO: Replace with a backend POST /api/doctor/auth call that verifies a
-// bcrypt-hashed password stored in the database. Never hardcode real passwords.
-const DOCTOR_PASSWORD = null; // ← TEMPORARY PLACEHOLDER — NOT FOR PRODUCTION
-
-const SESSION_KEY = "nuri_doctor_session";
-
+const sessionUrl = (import.meta.env.VITE_BACKEND_URL || "http://localhost:5000") + "/api/doctor/session";
+const TOKEN_KEY = "nuri_doctor_token";
 const DoctorAuthContext = createContext(null);
 
 export function DoctorAuthProvider({ children }) {
-  // Persist within the tab session only (sessionStorage clears on tab close)
-  const [isAuthorized, setIsAuthorized] = useState(
-    () => sessionStorage.getItem(SESSION_KEY) === "true"
-  );
+  const [token, setToken] = useState(null);
 
-  /**
-   * Attempt to authenticate with the given password.
-   * Returns true on success, false on failure.
-   */
-  const attemptLogin = useCallback((password) => {
-    if (password === DOCTOR_PASSWORD) {
-      sessionStorage.setItem(SESSION_KEY, "true");
-      setIsAuthorized(true);
-      return true;
-    }
-    return false;
+  useEffect(() => {
+    sessionStorage.removeItem("nuri_doctor_session");
+    const saved = sessionStorage.getItem(TOKEN_KEY);
+    if (!saved) return;
+    let active = true;
+    fetch(sessionUrl, {
+      headers: { Authorization: "Bearer " + saved },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    })
+      .then((res) => {
+        if (!active || sessionStorage.getItem(TOKEN_KEY) !== saved) return;
+        if (res.status === 204) setToken(saved);
+        else sessionStorage.removeItem(TOKEN_KEY);
+      })
+      .catch(() => {});
+    return () => { active = false; };
   }, []);
 
-  /**
-   * Clear session — called when doctor clicks "Switch Role" or logs out.
-   */
+  const attemptLogin = useCallback(async (password, signal) => {
+    try {
+      const response = await fetch(sessionUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+        signal,
+      });
+      if (response.status === 503) return "Doctor sign-in is not configured on the server.";
+      if (response.status === 429) return "Too many attempts. Try again in a minute.";
+      if (response.status === 403) return "Incorrect password. Please try again.";
+      if (!response.ok) return "Doctor sign-in is unavailable.";
+      const data = await response.json();
+      if (!data.token || signal?.aborted) return "Sign-in cancelled.";
+      sessionStorage.setItem(TOKEN_KEY, data.token);
+      setToken(data.token);
+      return null;
+    } catch {
+      return "Could not reach the server. Try again.";
+    }
+  }, []);
+
   const logout = useCallback(() => {
-    sessionStorage.removeItem(SESSION_KEY);
-    setIsAuthorized(false);
+    const saved = sessionStorage.getItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
+    if (saved) {
+      fetch(sessionUrl, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + saved },
+        keepalive: true,
+      }).catch(() => {});
+    }
+    setToken(null);
   }, []);
 
   return (
-    <DoctorAuthContext.Provider value={{ isAuthorized, attemptLogin, logout }}>
+    <DoctorAuthContext.Provider value={{ isAuthorized: !!token, attemptLogin, logout, token }}>
       {children}
     </DoctorAuthContext.Provider>
   );

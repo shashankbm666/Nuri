@@ -1,3 +1,4 @@
+import crypto, { timingSafeEqual } from "node:crypto";
 import { reportDownload } from "./reportDownload.js";
 import express from "express";
 import cors from "cors";
@@ -79,6 +80,55 @@ app.get("/api/health", async (req, res) => {
   } catch (err) {
     res.status(500).json({ status: "error", db: "unreachable", message: err.message });
   }
+});
+
+// ── Doctor Session Auth ───────────────────────────────────────────────────────
+const doctorFailures = new Map();
+const doctorSessions = new Map();
+
+function verifyDoctorToken(req) {
+  const token = req.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
+  return token && doctorSessions.get(token) > Date.now() ? token : null;
+}
+
+app.post("/api/doctor/session", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const key = process.env.NURI_DOCTOR_KEY;
+  if (!key)
+    return res.status(503).json({ error: "Doctor sign-in is not configured on the server." });
+
+  const now = Date.now();
+  for (const [ip, attempt] of doctorFailures) {
+    if (attempt.until <= now) doctorFailures.delete(ip);
+  }
+  const attempt = doctorFailures.get(req.ip) || { count: 0, until: now + 60000 };
+  if (attempt.count >= 5) return res.status(429).json({ error: "Too many attempts. Try again in a minute." });
+
+  const provided = typeof req.body?.password === "string" ? req.body.password : "";
+  const expectedDigest = crypto.createHash("sha256").update(key).digest();
+  const providedDigest = crypto.createHash("sha256").update(provided).digest();
+  if (!timingSafeEqual(providedDigest, expectedDigest)) {
+    doctorFailures.set(req.ip, { ...attempt, count: attempt.count + 1 });
+    return res.status(403).json({ error: "Incorrect password." });
+  }
+
+  doctorFailures.delete(req.ip);
+  for (const [id, expires] of doctorSessions) if (expires <= now) doctorSessions.delete(id);
+  const token = crypto.randomUUID();
+  doctorSessions.set(token, now + 8 * 60 * 60 * 1000);
+  res.json({ token });
+});
+
+app.get("/api/doctor/session", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (!verifyDoctorToken(req)) return res.sendStatus(401);
+  res.sendStatus(204);
+});
+
+app.delete("/api/doctor/session", (req, res) => {
+  const token = verifyDoctorToken(req);
+  if (token) doctorSessions.delete(token);
+  res.sendStatus(204);
 });
 
 // ── GET /api/patients  (list all) ────────────────────────────────────────────
