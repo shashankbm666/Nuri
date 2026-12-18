@@ -39,7 +39,7 @@ function printReport() {
   window.print();
 }
 
-export default function VisitsAndReports({ visits = [], loading, error, cardClass, patient, onStartCheckin }) {
+export default function VisitsAndReports({ visits = [], readingsOnly, seat, loading, error, cardClass, patient, onStartCheckin }) {
   const [fullReportId, setFullReportId] = useState(null);
   const groupedDays = groupByDay(visits);
   const hasReports = visits.some((visit) => visit.reading_id);
@@ -57,13 +57,13 @@ export default function VisitsAndReports({ visits = [], loading, error, cardClas
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wide text-[#465569] dark:text-[#AAB7C8]">Today’s visit</p>
           <h2 id="today-visit-heading" className="mt-1 text-base font-semibold text-[#172334] dark:text-[#F2F5FA]">
-            {loading ? "Checking your visit history…" : todayVisit ? "Your check-in is recorded" : "You haven’t checked in today"}
+            {loading ? "Checking your visit history…" : seat ? `Assigned seat ${seat}` : error || readingsOnly ? "Visit status unavailable" : todayVisit ? "Your check-in is recorded" : "You haven’t checked in today"}
           </h2>
           <p className="mt-1 text-xs text-[#465569] dark:text-[#AAB7C8]">
-            {loading ? "" : todayVisit ? `${todayVisit.triage_data?.chiefComplaint || "Symptom details saved"}${todayVisit.reading_id ? " · Vitals report ready" : " · Vitals report pending"}` : "Complete the symptom survey to start check-in and seat assignment."}
+            {loading || error ? "" : readingsOnly ? "Only recorded measurements are available. Visit details are unavailable." : seat && !todayVisit ? "Check the dashboard for your seat details." : todayVisit ? `${todayVisit.triage_data?.chiefComplaint || "Symptom details saved"}${todayVisit.reading_id ? " · Vitals report ready" : " · Vitals report pending"}` : "Complete the symptom survey to start check-in and seat assignment."}
           </p>
         </div>
-        {!loading && !todayVisit && <button type="button" onClick={onStartCheckin} className="min-h-11 rounded-xl bg-[#1854CF] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1446B0]">Start check-in</button>}
+        {!loading && !error && !seat && !todayVisit && <button type="button" onClick={onStartCheckin} className="min-h-11 rounded-xl bg-[#1854CF] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1446B0]">Start check-in</button>}
       </section>
 
       <section className={`${cardClass} p-5 sm:p-6`} aria-labelledby="visit-history-heading">
@@ -73,7 +73,7 @@ export default function VisitsAndReports({ visits = [], loading, error, cardClas
           </div>
           <div>
             <h2 id="visit-history-heading" className="text-base font-semibold text-[#172334] dark:text-[#F2F5FA]">My visits &amp; reports</h2>
-            <p className="text-xs text-[#465569] dark:text-[#AAB7C8] mt-1">Each check-in and its recorded vitals stay together by date.</p>
+            <p className="text-xs text-[#465569] dark:text-[#AAB7C8] mt-1">{readingsOnly ? "Measurements by date, without visit links." : "Each check-in and its recorded vitals stay together by date."}</p>
           </div>
         </div>
 
@@ -131,7 +131,11 @@ export default function VisitsAndReports({ visits = [], loading, error, cardClas
                         </div>
                       ) : <p className="mt-2 text-xs text-[#465569] dark:text-[#AAB7C8]">Vitals report not available for this visit yet.</p>}
                       {visit.reading_id && <p className="mt-2 text-[11px] text-[#465569] dark:text-[#AAB7C8]">Measured {formatDate(visit.reading_at)}</p>}
-                      {visit.reading_id && <a href="#full-visit-report" onClick={() => setFullReportId(visit.id)} className="mt-3 inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-300 underline underline-offset-2"><FileText className="w-4 h-4" />View full report</a>}
+                      {visit.reading_id && <a href="#full-visit-report" onClick={(event) => {
+                        event.preventDefault();
+                        setFullReportId(visit.id);
+                        document.getElementById("full-visit-report")?.scrollIntoView();
+                      }} className="mt-3 inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-300 underline underline-offset-2"><FileText className="w-4 h-4" />View full report</a>}
                     </article>
                   ))}
                 </div>

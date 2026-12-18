@@ -2,7 +2,7 @@
 
 `GET /api/patients/:sub/visits` returns persisted robot jobs as check-in visits, with the triage survey saved on check-in and the latest reading linked to that robot job. Earlier readings without a robot-job link are included as standalone readings so the history remains visible without pretending they belong to a visit.
 
-Run the additive database migration once before deploying the backend:
+The old API works without changes. On a missing visits route (404) or unavailable schema (501), the patient tab uses up to 200 standalone readings. The doctor keeps the original survey and readings panels. To enable linked history, run the optional migration and restart the server to repeat its startup schema check:
 
 ```sh
 node server/migrate_visit_history.js
@@ -12,4 +12,4 @@ The migration adds `robot_jobs.triage_data`, `readings.robot_job_id`, and an ind
 
 The patient navigation combines visits and reports in one chronological tab. Each row has one expandable overview. “View full report” takes the patient to the report section below, where the measurements can be printed or saved as PDF. The doctor dashboard shows a concise, deterministic summary from the recorded triage response and readings. These summaries restate recorded information; they do not diagnose or recommend treatment.
 
-Existing database records cannot be assigned to visits reliably after the fact. They appear as earlier readings with their original timestamps. New check-ins and robot readings are linked going forward. No database migration or deployment was run as part of this source change.
+Existing database records cannot be assigned to visits reliably after the fact. They appear as earlier readings with their original timestamps. New check-ins and robot readings are linked when both columns are present. No database migration or deployment was run as part of this source change.

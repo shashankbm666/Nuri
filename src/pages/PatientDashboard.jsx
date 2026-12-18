@@ -155,39 +155,51 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
   const [visitsError, setVisitsError] = useState(null);
 
   useEffect(() => {
-    let active = true;
     const auth0Sub = patient?.auth0Sub;
-    if (!auth0Sub) return undefined;
-    let firstLoad = true;
-    setVisitRecordResult(null);
+    if (!auth0Sub || activeTab !== "visits") return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const base = BACKEND_URL + "/api/patients/" + encodeURIComponent(auth0Sub);
+    let timer;
+    let legacy = false;
+    setVisitsLoading(true);
     setVisitsError(null);
+    setVisitRecordResult(null);
 
-    const loadVisits = async () => {
-      if (firstLoad) setVisitsLoading(true);
+    async function loadVisits() {
       try {
-        const response = await fetch(`${BACKEND_URL}/api/patients/${encodeURIComponent(auth0Sub)}/visits`);
-        if (!response.ok) throw new Error("Could not load visit history.");
-        const json = await response.json();
-        if (active) {
-          setVisitRecordResult({ auth0Sub, data: Array.isArray(json.data) ? json.data : [] });
-          setVisitsError(null);
+        let response;
+        if (!legacy) {
+          response = await fetch(base + "/visits", { signal });
+          legacy = [404, 501].includes(response.status);
         }
+        if (legacy) response = await fetch(base + "/readings?limit=200", { signal });
+        if (!response.ok) throw new Error("History unavailable");
+        const { data } = await response.json();
+        if (!Array.isArray(data)) throw new Error("Invalid history");
+        if (signal.aborted) return;
+        const records = legacy ? data.map(row => ({
+          ...row, id: "reading-" + row.id, reading_id: row.id,
+          occurred_at: row.timestamp, reading_at: row.timestamp, legacy_reading: true,
+        })) : data;
+        setVisitRecordResult({ auth0Sub, data: records, legacy });
+        setVisitsError(null);
       } catch {
-        if (active) setVisitsError("Visit history is temporarily unavailable. Please try again shortly.");
+        if (!signal.aborted) setVisitsError("Visit history is temporarily unavailable. Please try again shortly.");
       } finally {
-        if (active && firstLoad) {
-          firstLoad = false;
+        if (!signal.aborted) {
           setVisitsLoading(false);
+          timer = setTimeout(loadVisits, 15000);
         }
       }
-    };
+    }
 
     loadVisits();
-    const interval = setInterval(loadVisits, 15000);
-    return () => { active = false; clearInterval(interval); };
-  }, [patient?.auth0Sub]);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [patient?.auth0Sub, activeTab]);
 
-  const visitRecords = visitRecordResult?.auth0Sub === patient?.auth0Sub ? visitRecordResult.data : [];
+  const history = patient?.auth0Sub && visitRecordResult?.auth0Sub === patient.auth0Sub
+    ? visitRecordResult : null;
 
   // Survey is always cleared on login — fresh survey every visit.
   // Profile (height/weight) is asked only once (onboarding).
@@ -265,10 +277,6 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
       const json = await res.json();
       if (res.ok) {
         setSeatInfo({ seat: json.seat, job_id: json.job_id, job_status: json.job_status || "waiting_dispatch", already_assigned: json.already_assigned });
-        fetch(`${BACKEND_URL}/api/patients/${encodeURIComponent(patient.auth0Sub)}/visits`)
-          .then((visitsRes) => visitsRes.ok ? visitsRes.json() : null)
-          .then((visitsJson) => { if (visitsJson) setVisitRecordResult({ auth0Sub: patient.auth0Sub, data: Array.isArray(visitsJson.data) ? visitsJson.data : [] }); })
-          .catch(() => {});
       } else if (res.status === 409) {
         setSeatError("All seats are currently occupied. Please wait and inform the front desk.");
       } else {
@@ -651,8 +659,10 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
             />
           ) : activeTab === "visits" ? (
             <VisitsAndReports
-              visits={visitRecords}
-              loading={visitsLoading}
+              visits={history?.data ?? []}
+              readingsOnly={history?.legacy}
+              seat={seatInfo?.seat}
+              loading={visitsLoading || (!history && !visitsError)}
               error={visitsError}
               cardClass={cardClass}
               patient={patient}

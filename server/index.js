@@ -27,6 +27,32 @@ app.use(cors({
 
 app.use(express.json());
 
+// Detect both migration columns once. Restart after migrating to enable linked reports.
+const historyReady = pool.query(`
+  SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'robot_jobs'::regclass
+    AND attname = 'triage_data' AND NOT attisdropped)
+  AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'readings'::regclass
+    AND attname = 'robot_job_id' AND NOT attisdropped) AS ready
+`).then(result => result.rows[0].ready).catch(() => {
+  console.warn("Visit schema unavailable. Using legacy readings until restart.");
+  return false;
+});
+
+async function saveRobotReading(job, hr, sp, tp) {
+  if (await historyReady) {
+    return pool.query(
+      `INSERT INTO readings (patient_id, robot_job_id, heart_rate, spo2, temperature, source)
+       VALUES ($1, $2, $3, $4, $5, 'nuri_robot') RETURNING *`,
+      [job.patient_id, job.id, hr, sp, tp]
+    );
+  }
+  return pool.query(
+    `INSERT INTO readings (patient_id, heart_rate, spo2, temperature, source)
+     VALUES ($1, $2, $3, $4, 'nuri_robot') RETURNING *`,
+    [job.patient_id, hr, sp, tp]
+  );
+}
+
 function normalizeTriageData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const allowedFlags = ["difficultyBreathing", "severePain", "suddenOnset", "faintingOrSyncope"];
@@ -340,6 +366,7 @@ app.get("/api/patients/:sub/readings", async (req, res) => {
 // Visit history is based on persisted robot jobs; older readings remain visible
 // as readings without visit metadata until they can be linked to a visit.
 app.get("/api/patients/:sub/visits", async (req, res) => {
+  if (!await historyReady) return res.status(501).json({ error: "Visit links unavailable" });
   const { sub } = req.params;
   try {
     const result = await pool.query(
@@ -354,7 +381,7 @@ app.get("/api/patients/:sub/visits", async (req, res) => {
          JOIN patient p ON p.id = j.patient_id
          LEFT JOIN LATERAL (
            SELECT id, heart_rate, spo2, temperature, source, timestamp
-           FROM readings WHERE robot_job_id = j.id
+           FROM readings WHERE robot_job_id = j.id AND patient_id = j.patient_id
            ORDER BY timestamp DESC LIMIT 1
          ) r ON true
          UNION ALL
@@ -418,7 +445,7 @@ app.get("/api/seats", async (req, res) => {
 // Body: { auth0_sub, priority: "red"|"orange"|"yellow"|"green"|"blue" }
 app.post("/api/seats/assign", async (req, res) => {
   const { auth0_sub, priority } = req.body;
-  const triageData = normalizeTriageData(req.body.triage_data);
+  const triageData = await historyReady ? normalizeTriageData(req.body.triage_data) : null;
   if (!auth0_sub) return res.status(400).json({ error: "auth0_sub is required" });
   if (!priority)  return res.status(400).json({ error: "priority is required" });
 
@@ -507,10 +534,14 @@ app.post("/api/seats/assign", async (req, res) => {
 
     // Create robot job in 'waiting_dispatch' state:
     // Allows the patient to walk over and sit down comfortably before motors run.
-    const jobRes = await pool.query(
+    const jobRes = triageData ? await pool.query(
       `INSERT INTO robot_jobs (patient_id, patient_name, destination, status, priority, triage_data)
        VALUES ($1, $2, $3, 'waiting_dispatch', $4, $5) RETURNING id`,
-      [patient_id, patient_name, assignedSeat.name, priority, triageData ? JSON.stringify(triageData) : null]
+      [patient_id, patient_name, assignedSeat.name, priority, JSON.stringify(triageData)]
+    ) : await pool.query(
+      `INSERT INTO robot_jobs (patient_id, patient_name, destination, status, priority)
+       VALUES ($1, $2, $3, 'waiting_dispatch', $4) RETURNING id`,
+      [patient_id, patient_name, assignedSeat.name, priority]
     );
 
     await pool.query("COMMIT");
@@ -808,11 +839,7 @@ app.post("/api/robot/jobs/:id/complete", async (req, res) => {
     await pool.query("BEGIN");
 
     // Insert reading linked to patient
-    const readingRes = await pool.query(
-      `INSERT INTO readings (patient_id, robot_job_id, heart_rate, spo2, temperature, source)
-       VALUES ($1, $2, $3, $4, $5, 'nuri_robot') RETURNING *`,
-      [job.patient_id, job.id, hr, sp, tp]
-    );
+    const readingRes = await saveRobotReading(job, hr, sp, tp);
 
     // Mark job complete
     await pool.query(
@@ -908,11 +935,7 @@ app.post("/api/robot/vitals", async (req, res) => {
     await pool.query("BEGIN");
 
     // Insert reading linked to patient
-    const readingRes = await pool.query(
-      `INSERT INTO readings (patient_id, robot_job_id, heart_rate, spo2, temperature, source)
-       VALUES ($1, $2, $3, $4, $5, 'nuri_robot') RETURNING *`,
-      [job.patient_id, job.id, hr, sp, tp]
-    );
+    const readingRes = await saveRobotReading(job, hr, sp, tp);
 
     // Mark job complete
     await pool.query(

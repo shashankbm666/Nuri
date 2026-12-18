@@ -118,7 +118,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
   }, [selectedPatient?.auth0Sub]);
 
   const backendReadings = readingResult && readingResult.auth0Sub === selectedPatient?.auth0Sub ? readingResult.data : [];
-  const patientVisits = patientVisitResult?.auth0Sub === selectedPatient?.auth0Sub ? patientVisitResult.visits : [];
+  const patientVisits = selectedPatient?.auth0Sub && patientVisitResult?.auth0Sub === selectedPatient.auth0Sub ? patientVisitResult.visits : [];
   const latestPatientVisit = patientVisits.find((visit) => !visit.legacy_reading) || null;
 
   const fetchUnassignedReadings = useCallback(async () => {
