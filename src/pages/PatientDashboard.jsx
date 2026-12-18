@@ -1,3 +1,4 @@
+import ContactCarousel from "../components/ContactCarousel";
 import DashboardSkeleton from "../components/DashboardSkeleton";
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
@@ -662,35 +663,7 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
               onStartCheckin={() => setActiveTab("survey")}
             />
           ) : activeTab === "contact" ? (
-            <div className={`rounded-2xl p-8 sm:p-10 border max-w-xl mx-auto ${
-              darkMode ? "bg-zinc-900 border-zinc-800 text-zinc-300" : "bg-white border-slate-200 text-slate-600"
-            }`}>
-              <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">
-                Contact OPD Support
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed mb-5">
-                Use this channel for help with check-in, seat assignment, or the vitals station.
-              </p>
-              <div className="space-y-3 text-xs">
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/70 border border-slate-200/70 dark:border-zinc-700/60">
-                  <p className="font-semibold text-slate-900 dark:text-white">OPD Front Desk & Triage Station</p>
-                  <p className="text-slate-500 dark:text-zinc-400 mt-1">Ask the on-duty nursing or reception desk in the waiting area for immediate assistance.</p>
-                </div>
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/70 border border-slate-200/70 dark:border-zinc-700/60">
-                  <p className="font-semibold text-slate-900 dark:text-white">Technical Support</p>
-                  <p className="text-slate-500 dark:text-zinc-400 mt-1">Email: <span className="font-medium text-slate-700 dark:text-zinc-200">support@nuri-station.local</span> (prototype support placeholder)</p>
-                </div>
-                <p className="text-[11px] text-amber-700 dark:text-amber-300 pt-1">
-                  For urgent or worsening symptoms, notify OPD staff immediately or call local emergency services.
-                </p>
-              </div>
-              <button
-                onClick={() => setActiveTab("dashboard")}
-                className="mt-6 px-4 py-2 bg-slate-900 text-white dark:bg-white dark:text-zinc-900 rounded-xl text-xs font-medium cursor-pointer"
-              >
-                Return to Dashboard
-              </button>
-            </div>
+            <ContactCarousel onBack={() => setActiveTab("dashboard")} />
           ) : (
             <div className={`rounded-2xl p-8 sm:p-10 border max-w-xl mx-auto ${
               darkMode ? "bg-zinc-900 border-zinc-800 text-zinc-300" : "bg-white border-slate-200 text-slate-600"
