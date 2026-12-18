@@ -1,5 +1,6 @@
+import ReportViewer from "./ReportViewer";
 import React, { useState } from "react";
-import { Activity, CalendarDays, ChevronDown, FileText } from "lucide-react";
+import { CalendarDays, ChevronDown, FileText } from "lucide-react";
 
 function formatDate(value) {
   const date = new Date(value);
@@ -33,16 +34,9 @@ function flaggedAnswers(visit) {
   return Object.entries(visit.triage_data?.redFlags || {}).filter(([, value]) => value === true).map(([key]) => labels[key] || key);
 }
 
-function printReport() {
-  document.body.classList.add("print-report-mode");
-  window.addEventListener("afterprint", () => document.body.classList.remove("print-report-mode"), { once: true });
-  window.print();
-}
-
-export default function VisitsAndReports({ visits = [], readingsOnly, seat, loading, error, cardClass, patient, onStartCheckin }) {
+export default function VisitsAndReports({ visits = [], readingsOnly, seat, loading, error, cardClass, onStartCheckin }) {
   const [fullReportId, setFullReportId] = useState(null);
   const groupedDays = groupByDay(visits);
-  const hasReports = visits.some((visit) => visit.reading_id);
   const selectedReport = visits.find((visit) => visit.id === fullReportId && visit.reading_id);
   const todayVisit = visits.find((visit) => {
     if (visit.legacy_reading) return false;
@@ -131,11 +125,7 @@ export default function VisitsAndReports({ visits = [], readingsOnly, seat, load
                         </div>
                       ) : <p className="mt-2 text-xs text-[#465569] dark:text-[#AAB7C8]">Vitals report not available for this visit yet.</p>}
                       {visit.reading_id && <p className="mt-2 text-[11px] text-[#465569] dark:text-[#AAB7C8]">Measured {formatDate(visit.reading_at)}</p>}
-                      {visit.reading_id && <a href="#full-visit-report" onClick={(event) => {
-                        event.preventDefault();
-                        setFullReportId(visit.id);
-                        document.getElementById("full-visit-report")?.scrollIntoView();
-                      }} className="mt-3 inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-300 underline underline-offset-2"><FileText className="w-4 h-4" />View full report</a>}
+                      {visit.reading_id && <button type="button" onClick={() => setFullReportId(visit.id)} className="mt-3 inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-300 underline underline-offset-2"><FileText className="w-4 h-4" />View full report</button>}
                     </article>
                   ))}
                 </div>
@@ -145,45 +135,7 @@ export default function VisitsAndReports({ visits = [], readingsOnly, seat, load
         )}
       </section>
 
-      <section id="full-visit-report" className={`${cardClass} p-5 sm:p-6`} aria-labelledby="full-report-heading">
-        <div className="flex items-center gap-2">
-          <Activity className="w-4 h-4 text-blue-700 dark:text-blue-300" />
-          <h2 id="full-report-heading" className="text-sm font-semibold text-[#172334] dark:text-[#F2F5FA]">Full report</h2>
-        </div>
-        {!hasReports ? (
-          <p className="mt-2 text-xs text-[#465569] dark:text-[#AAB7C8]">Your full vitals report will appear here after a scan is recorded.</p>
-        ) : selectedReport ? (
-          <article id="full-report-print" className="mt-4 border-t border-[#E2E8F0] dark:border-[#253247] pt-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="text-sm font-semibold text-[#172334] dark:text-[#F2F5FA]">{selectedReport.legacy_reading ? "Reading recorded" : "Visit"} on {formatDate(selectedReport.occurred_at)}</p>
-                <p className="mt-1 text-xs text-[#465569] dark:text-[#AAB7C8]">Current profile: {patient?.name || "Patient"}{patient?.age ? ` · ${patient.age} years` : ""}{patient?.gender ? ` · ${patient.gender}` : ""}</p>
-              </div>
-              <button type="button" onClick={printReport} className="min-h-11 rounded-lg border border-[#E2E8F0] dark:border-[#253247] px-3 text-xs font-semibold">Print / Save PDF</button>
-            </div>
-            <p className="mt-3 text-[11px] text-[#465569] dark:text-[#AAB7C8]">Source: {selectedReport.source === "nuri_robot" ? "Nuri station" : selectedReport.source || "Recorded reading"}</p>
-            <p className="mt-4 text-xs text-[#465569] dark:text-[#AAB7C8]">Patient-reported concern: {selectedReport.triage_data?.chiefComplaint || "Not recorded"}</p>
-            {selectedReport.triage_data?.additionalSymptoms?.length > 0 && <p className="mt-2 text-xs text-[#465569] dark:text-[#AAB7C8]">Patient-reported symptoms: {selectedReport.triage_data.additionalSymptoms.join(", ")}</p>}
-            {selectedReport.triage_data?.severityRating && <p className="mt-2 text-xs text-[#465569] dark:text-[#AAB7C8]">Patient-reported severity: {selectedReport.triage_data.severityRating} of 5</p>}
-            {flaggedAnswers(selectedReport).length > 0 && <p className="mt-2 text-xs font-medium text-rose-700 dark:text-rose-300">Patient-reported safety flags: {flaggedAnswers(selectedReport).join(", ")}</p>}
-            <div className="mt-3 divide-y divide-[#E2E8F0] dark:divide-[#253247] rounded-xl border border-[#E2E8F0] dark:border-[#253247] px-4">
-              {[["Heart rate", selectedReport.heart_rate, "bpm"], ["Blood oxygen", selectedReport.spo2, "%"], ["Temperature", selectedReport.temperature, "°C"]].map(([label, value, unit]) => (
-                <div key={label} className="flex justify-between gap-3 py-2.5 text-sm">
-                  <span className="text-[#465569] dark:text-[#AAB7C8]">{label}</span>
-                  <span className="font-semibold text-[#172334] dark:text-[#F2F5FA]">{value == null ? "Not recorded" : `${value} ${unit}`}</span>
-                </div>
-              ))}
-              <div className="flex justify-between gap-3 py-2.5 text-xs">
-                <span className="text-[#465569] dark:text-[#AAB7C8]">Measured</span>
-                <span className="font-medium text-[#172334] dark:text-[#F2F5FA]">{formatDate(selectedReport.reading_at)}</span>
-              </div>
-            </div>
-            <p className="mt-3 text-[11px] text-[#465569] dark:text-[#AAB7C8]">This report contains recorded measurements and patient-reported information. It is not a diagnosis.</p>
-          </article>
-        ) : (
-          <p className="mt-2 text-xs text-[#465569] dark:text-[#AAB7C8]">Choose “View full report” in a visit overview to read or print its report.</p>
-        )}
-      </section>
+      {selectedReport && <ReportViewer key={selectedReport.reading_id} visit={selectedReport} onClose={() => setFullReportId(null)} />}
     </div>
   );
 }

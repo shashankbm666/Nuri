@@ -665,7 +665,6 @@ export default function PatientDashboard({ darkMode, setDarkMode }) {
               loading={visitsLoading || (!history && !visitsError)}
               error={visitsError}
               cardClass={cardClass}
-              patient={patient}
               onStartCheckin={() => setActiveTab("survey")}
             />
           ) : activeTab === "contact" ? (

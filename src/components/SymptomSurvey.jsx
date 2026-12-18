@@ -22,7 +22,7 @@ import { savePatientTriageSurvey } from "../services/triageService";
  * inspired by the Manchester Triage System (MTS) — not a clinical-grade implementation.
  */
 
-const CHIEF_COMPLAINTS = [
+export const CHIEF_COMPLAINTS = [
   { id: "chest_pain", label: "Chest pain", description: "Pressure, tightness, or aching in chest" },
   { id: "trouble_breathing", label: "Trouble breathing", description: "Shortness of breath or rapid respiration" },
   { id: "fever", label: "Fever", description: "Elevated body temperature or severe chills" },
@@ -39,7 +39,7 @@ const RED_FLAG_QUESTIONS = [
   { id: "faintingOrSyncope", question: "Have you fainted, or do you feel like you might?" }
 ];
 
-const ADDITIONAL_SYMPTOMS = [
+export const ADDITIONAL_SYMPTOMS = [
   "Fatigue",
   "Dizziness",
   "Cough",
