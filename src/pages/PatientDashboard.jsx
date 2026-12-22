@@ -31,16 +31,12 @@ function Dashboard({ darkMode, setDarkMode, display }) {
 
   const cases = useDemoQueue(true);
   const demo = React.useMemo(() => cases && patientDemo(cases), [cases]);
-  const [liveTab, setLiveTab] = useState("dashboard");
-  const [demoTab, setDemoTab] = useState("dashboard");
-  const activeTab = demo ? demoTab : liveTab;
-  const setActiveTab = demo ? setDemoTab : setLiveTab;
+  const [activeTab, setActiveTab] = useState("dashboard");
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // Patient profile — null until backend check resolves
-  const [profile, setPatient] = useState(null);
-  const patient = demo?.profile ?? profile;
-  const [liveSeat, setSeatInfo] = useState(null);
+  const [patient, setPatient] = useState(null);
+  const [seatInfo, setSeatInfo] = useState(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [profileLoading, setProfileLoading] = useState(true);
 
@@ -95,14 +91,14 @@ function Dashboard({ darkMode, setDarkMode, display }) {
                 job_status: seatJson.data.job_status || "waiting_dispatch",
               });
               // Has a seat → go straight to dashboard to show it
-              setLiveTab("dashboard");
+              setActiveTab("dashboard");
             } else {
               // No seat yet → go to survey so they get one
-              setLiveTab("survey");
+              setActiveTab("survey");
             }
           } catch {
             // Seat lookup failed silently — still go to survey
-            setLiveTab("survey");
+            setActiveTab("survey");
           }
 
         } else if (res.status === 404) {
@@ -136,7 +132,7 @@ function Dashboard({ darkMode, setDarkMode, display }) {
             registeredAt: null,
           });
           setShowOnboarding(false); // ← KEY FIX: no re-registration on 500
-          setLiveTab("survey");
+          setActiveTab("survey");
         }
       } catch (err) {
         // ── Network error (backend unreachable) — same as above, no onboarding
@@ -153,7 +149,7 @@ function Dashboard({ darkMode, setDarkMode, display }) {
           registeredAt: null,
         });
         setShowOnboarding(false); // ← KEY FIX: no re-registration on network error
-        setLiveTab("survey");
+        setActiveTab("survey");
       } finally {
         setProfileLoading(false);
       }
@@ -163,7 +159,6 @@ function Dashboard({ darkMode, setDarkMode, display }) {
   }, [user?.sub]);
 
   const [triageRecord, setTriageRecord] = useState(null);
-  const seatInfo = demo ? null : liveSeat;
   const [seatLoading, setSeatLoading] = useState(false);
   const [seatError, setSeatError] = useState(null);
   const [visitRecordResult, setVisitRecordResult] = useState(null);
@@ -214,18 +209,18 @@ function Dashboard({ darkMode, setDarkMode, display }) {
     return () => { controller.abort(); clearTimeout(timer); };
   }, [patient?.auth0Sub, activeTab]);
 
-  const history = demo ? { data: demo.visits } : patient?.auth0Sub && visitRecordResult?.auth0Sub === patient.auth0Sub
+  const history = patient?.auth0Sub && visitRecordResult?.auth0Sub === patient.auth0Sub
     ? visitRecordResult : null;
 
   // Survey is always cleared on login — fresh survey every visit.
   // Profile (height/weight) is asked only once (onboarding).
   useEffect(() => {
-    if (profile?.patientId) {
+    if (patient?.patientId) {
       // Clear any previous triage so user must fill it again this session
-      localStorage.removeItem(`nuri_patient_triage_${profile.patientId}`);
+      localStorage.removeItem(`nuri_patient_triage_${patient.patientId}`);
       setTriageRecord(null);
     }
-  }, [profile?.patientId]);
+  }, [patient?.patientId]);
 
   /**
    * Onboarding complete: persist new profile to backend (POST /api/patients),
@@ -266,7 +261,7 @@ function Dashboard({ darkMode, setDarkMode, display }) {
       vitals: null,
     });
 
-    setLiveTab("survey");
+    setActiveTab("survey");
   };
 
   const handleSurveyComplete = async (record) => {
@@ -304,7 +299,7 @@ function Dashboard({ darkMode, setDarkMode, display }) {
       setSeatLoading(false);
     }
 
-    setLiveTab("dashboard");
+    setActiveTab("dashboard");
   };
 
   const [dispatching, setDispatching] = useState(false);
@@ -404,11 +399,14 @@ function Dashboard({ darkMode, setDarkMode, display }) {
     return () => { active = false; clearInterval(interval); };
   }, [patient?.auth0Sub]);
 
-  const sample = demo?.visits[0];
+  // Keep simulated values separate from real measurements and patient records.
+  const recorded = dbReading?.auth0Sub === patient?.auth0Sub ? dbReading : null;
+  const sample = !recorded && demo?.visits[0];
+  const demoHistory = sample && history?.data.length === 0 && !visitsLoading && !visitsError;
   const latestReading = sample ? {
     hr: sample.heart_rate, spo2: sample.spo2, temp: sample.temperature,
     syncedAgoText: t("Demo") + " · " + new Date(sample.timestamp).toLocaleString(),
-  } : (dbReading?.auth0Sub === patient?.auth0Sub ? dbReading : null);
+  } : recorded;
 
   const handleLogout = () => {
     if (logout) logout();
@@ -416,7 +414,7 @@ function Dashboard({ darkMode, setDarkMode, display }) {
   };
 
   // Loading state while backend check runs
-  if (!demo && profileLoading) return <DashboardSkeleton />;
+  if (profileLoading) return <DashboardSkeleton />;
 
   const cardClass = darkMode
     ? "rounded-2xl bg-[#182231] border border-[#253247]"
@@ -436,7 +434,7 @@ function Dashboard({ darkMode, setDarkMode, display }) {
         : "bg-[#F5F7FA] text-[#172334]"
     }`}>
       {/* Onboarding Modal — shown only on first login */}
-      {!demo && showOnboarding && (
+      {showOnboarding && (
         <PatientOnboardingModal
           user={user}
           onComplete={handleOnboardingComplete}
@@ -458,7 +456,6 @@ function Dashboard({ darkMode, setDarkMode, display }) {
           setDarkMode={setDarkMode}
           setMobileOpen={setMobileOpen}
           onSwitchRole={handleLogout}
-          sensorConnected={!demo}
           lastSyncedText={latestReading ? latestReading.syncedAgoText : t("No reading on file")}
         />
 
@@ -467,17 +464,7 @@ function Dashboard({ darkMode, setDarkMode, display }) {
             <div className="space-y-5">
               {/* 1. First Card: Clear Next Step (Survey / Seat & Robot Dispatch) */}
               <div className={`${cardClass} p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}>
-                {demo ? (
-                  <>
-                    <div>
-                      <h2 className="font-semibold">{t("Demo · 5 visits and reports")}</h2>
-                      <p className="text-sm mt-1">{t("Simulated readings from the last five days.")}</p>
-                    </div>
-                    <button type="button" className={primaryBtnClass} onClick={() => setActiveTab("visits")}>
-                      {t("Visits & reports")}
-                    </button>
-                  </>
-                ) : seatLoading ? (
+                {seatLoading ? (
                   <div className="flex items-center gap-3">
                     <Loader2 className="w-5 h-5 animate-spin text-[#1854CF] dark:text-[#8AB4FF] shrink-0" />
                     <p className="text-sm font-medium">{t("Assigning your waiting seat…")}</p>
@@ -560,7 +547,7 @@ function Dashboard({ darkMode, setDarkMode, display }) {
               </div>
 
               {/* Seat Error Banner if any */}
-              {!demo && seatError && (
+              {seatError && (
                 <div className={`rounded-xl p-4 border flex items-start gap-3 ${
                   darkMode ? "bg-[#182231] border-amber-800/50" : "bg-amber-50 border-amber-200"
                 }`}>
@@ -587,7 +574,7 @@ function Dashboard({ darkMode, setDarkMode, display }) {
                           ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
                           : "bg-[#F5F7FA] text-[#465569] dark:bg-[#101722] dark:text-[#AAB7C8]"
                       }`}>
-                        {latestReading ? t("Recorded") : t("Not measured yet")}
+                        {sample ? t("Demo") : latestReading ? t("Recorded") : t("Not measured yet")}
                       </span>
                     </div>
 
@@ -648,14 +635,6 @@ function Dashboard({ darkMode, setDarkMode, display }) {
                 </div>
               </div>
             </div>
-          ) : activeTab === "survey" && demo ? (
-            <section className={cardClass + " p-6 space-y-3"}>
-              <h2 className="font-semibold">{t("Demo")} · {t("Symptom Survey")}</h2>
-              <p>{t(sample.triage_data.chiefComplaint)} · {sample.triage_data.severityRating} / 5</p>
-              <p>{t("Additional symptoms")} · {sample.triage_data.additionalSymptoms.map(symptom => t(symptom)).join(", ") || t("None")}</p>
-              <p>{t("Reported warning signs")} · {t("None")}</p>
-              <button className={primaryBtnClass} onClick={() => setActiveTab("visits")}>{t("Visits & reports")}</button>
-            </section>
           ) : activeTab === "survey" ? (
             <SymptomSurvey
               patientId={patient?.patientId}
@@ -663,16 +642,19 @@ function Dashboard({ darkMode, setDarkMode, display }) {
               onCancel={() => setActiveTab("dashboard")}
             />
           ) : activeTab === "visits" ? (
-            <VisitsAndReports key={demo ? "demo" : "live"}
-              patient={patient}
-              visits={history?.data ?? []}
-              readingsOnly={history?.legacy}
-              seat={seatInfo?.seat}
-              loading={!demo && (visitsLoading || (!history && !visitsError))}
-              error={demo ? null : visitsError}
-              cardClass={cardClass}
-              onStartCheckin={() => setActiveTab("survey")}
-            />
+            <>
+              {demoHistory && <p className="text-sm font-semibold">{t("Demo · 5 visits and reports")}</p>}
+              <VisitsAndReports key={demoHistory ? "demo" : "live"}
+                patient={demoHistory ? demo.profile : patient}
+                visits={demoHistory ? demo.visits : history?.data ?? []}
+                readingsOnly={!demoHistory && history?.legacy}
+                seat={seatInfo?.seat}
+                loading={visitsLoading || (!history && !visitsError)}
+                error={visitsError}
+                cardClass={cardClass}
+                onStartCheckin={() => setActiveTab("survey")}
+              />
+            </>
           ) : activeTab === "contact" ? (
             <ContactCarousel onBack={() => setActiveTab("dashboard")} />
           ) : (
