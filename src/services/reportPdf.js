@@ -33,7 +33,8 @@ export async function reportPdf(visit, patient, fonts, config) {
   const [regular, bold] = await Promise.all(fonts.map(bytes => pdf.embedFont(bytes, { subset: true })));
   const page = pdf.addPage([595.28, 841.89]);
   const id = reportId(visit.reading_id);
-  pdf.setTitle("Vitals report " + id);
+  const demo = visit.source === "demo";
+  pdf.setTitle((demo ? "DEMO · " : "") + "Vitals report " + id);
   const station = visit.source === "nuri_robot";
   const device = station && clean(visit.station_id || config.VITE_NURI_STATION_ID);
   const site = station && clean(visit.temperature_site || config.VITE_NURI_TEMPERATURE_SITE);
@@ -62,7 +63,7 @@ export async function reportPdf(visit, patient, fonts, config) {
 
   text(clinic || "Nuri", 54, 68, clinic ? 13 : 21, bold, clinic ? ink : blue);
   text("Outpatient Services", 54, 85, 10, regular, muted);
-  end("Confidential", 541, 68, 10, regular, muted);
+  end(demo ? "DEMO · SIMULATED DATA" : "Confidential", 541, 68, 10, demo ? bold : regular, muted);
   rule(98, blue, 1.3);
   text("Vitals report", 54, 134, 21, bold);
   text("Pre-consultation record", 54, 153, 10, regular, muted);
@@ -72,7 +73,7 @@ export async function reportPdf(visit, patient, fonts, config) {
   const demographics = [clean(patient.age) && clean(patient.age) + " years", sex || gender].filter(Boolean);
   const labels = [clean(patient.age) && "Age", sex ? "Sex" : gender && "Gender"].filter(Boolean);
   const source = station ? ["Nuri station", device].filter(Boolean).join(" / ")
-    : visit.source === "manual" ? "Manual entry" : "";
+    : demo ? "Simulated" : visit.source === "manual" ? "Manual entry" : "";
   const grid = [
     [["Patient", patient.name], ["Patient ID", patient.patientId], [labels.join(" / "), demographics.join(" / ")]],
     [[station ? "Measured" : "Recorded", date(visit.reading_at)], ["Source", source], ["Report ID", id]],

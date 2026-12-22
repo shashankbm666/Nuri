@@ -1,3 +1,5 @@
+import { measures, readingValue, summarizeHistory, interpretHistory } from "../services/readingTrends";
+import { useDemoQueue } from "../services/demoQueue";
 import { createReadingLoader, sendRobotCommand } from "../services/clinicalApi";
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
@@ -18,6 +20,7 @@ import {
   WifiOff,
   User,
   ChevronDown,
+  Sparkles,
 } from "lucide-react";
 import ThemeToggle from "../components/ThemeToggle";
 import PatientTriageDetailCard from "../components/PatientTriageDetailCard";
@@ -26,6 +29,64 @@ import { useDoctorAuth } from "../auth/DoctorAuthContext";
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
 const READING_POLL_INTERVAL = 10000;
+
+function PatientAssistant({ patient, readings, loaded }) {
+  const [open, setOpen] = useState(Boolean(patient.demoReadings));
+  const trigger = React.useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    function closeOnEscape(event) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      trigger.current?.focus({ preventScroll: true });
+    }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [open]);
+  const lines = open ? summarizeHistory(readings) : [];
+  const insight = interpretHistory(lines);
+  const formatTime = row => new Date(row.timestamp).toLocaleString(undefined, {
+    day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit",
+  });
+  return (
+    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end gap-3 text-sm"
+      >
+      <button ref={trigger} type="button" aria-expanded={open} aria-controls={open ? "patient-assistant" : undefined}
+        onClick={() => setOpen(!open)}
+        className="order-last flex items-center gap-2 rounded-full bg-blue-700 hover:bg-blue-800 text-white px-4 py-3 font-semibold shadow-lg">
+        {open ? <X size={18} /> : <Sparkles size={18} />}{open ? "Close assistant" : "Nuri assistant"}
+      </button>
+      {open && <section id="patient-assistant" aria-label="Reading changes" aria-live="polite"
+        className="w-[min(22rem,calc(100vw-2rem))] max-h-[calc(100dvh-7rem)] overflow-y-auto p-5 rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+        <h2 className="font-semibold text-base">What stands out</h2>
+        <p className="mt-1 mb-3 text-slate-600 dark:text-slate-300 break-words">{patient.name} · {patient.id}</p>
+        {!loaded ? <p>Reading history is unavailable.</p> :
+          !lines.length ? <p>{readings.length < 2 ? "No comparison yet. Two readings are needed." :
+            readings[0]?.source !== readings[1]?.source ? "Recording sources differ. Review the original readings before comparing them." :
+            "No reliable comparison. Check measurement values and timestamps."}</p> :
+          <>
+            <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
+              {formatTime(readings[Math.max(...lines.map(line => line.values.length)) - 1])} → {formatTime(readings[0])}
+            </p>
+            <p className="leading-relaxed">{insight.takeaway}</p>
+            {lines.length < measures.length && <p className="mt-2 text-xs">Incomplete data. Compared only {lines.map(line => line.label).join(", ")}.</p>}
+            <div className="mt-4 border-l-2 border-blue-500 pl-3">
+              <h3 className="font-semibold">Worth checking</h3>
+              <p className="mt-1 leading-relaxed">{insight.question}</p>
+              {insight.url && <a className="text-xs underline" href={insight.url} target="_blank" rel="noreferrer">{insight.reference}</a>}
+            </div>
+            <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">For clinician review. Clinical accuracy has not been validated.</p>
+            <details className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-700 space-y-2">
+              <summary className="cursor-pointer font-semibold text-blue-700 dark:text-blue-300">See supporting readings</summary>
+              <p className="text-xs">Latest comparison · {formatTime(readings[1])} → {formatTime(readings[0])}</p>
+              {lines.map(({ label, change, values }) => <p key={label}><strong>{label}</strong> {change}.
+                <span className="block text-xs tabular-nums">{values.slice().reverse().join(" → ")}</span></p>)}
+            </details>
+          </>}
+      </section>}
+    </div>
+  );
+}
 const CONFIGURED_SEATS = ["R2", "R1", "L1", "L2"];
 
 const PRIORITY_WEIGHTS = { red: 5, orange: 4, yellow: 3, green: 2, blue: 1 };
@@ -43,13 +104,20 @@ const STATUS_BADGE = {
   "Complete": "bg-slate-200 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300",
 };
 
-export default function DoctorDashboard({ darkMode, setDarkMode }) {
+export default function DoctorDashboard(props) {
+  const cases = useDemoQueue();
+  return <DoctorWorkspace key={cases ? "demo" : "queue"} {...props} cases={cases} />;
+}
+
+function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
+  const demo = Boolean(cases);
   const navigate = useNavigate();
-  const { patients: allPatients, queueLoading, dischargePatient } = useOpd();
+  const { patients: allPatients, queueLoading: loading, dischargePatient } = useOpd();
+  const queueLoading = !demo && loading;
   const { logout: doctorLogout } = useDoctorAuth();
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedPatientId, setSelectedPatientId] = useState(null);
+  const [selectedPatientId, setSelectedPatientId] = useState(cases?.[0].id ?? null);
   const [opsOpen, setOpsOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
@@ -70,7 +138,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
     navigate("/");
   };
 
-  const normalizedVisits = allPatients.map((p) => ({ ...p, visitStatus: "Status unavailable", priorityConfirmed: false }));
+  const normalizedVisits = cases ?? allPatients.map((p) => ({ ...p, visitStatus: "Status unavailable", priorityConfirmed: false }));
 
   // The legacy API does not identify visits; do not infer that patients arrived today.
   const todaysQueue = normalizedVisits.filter((p) => p.inQueue);
@@ -116,7 +184,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
     return () => { active = false; controller.abort(); };
   }, [selectedPatient?.auth0Sub]);
 
-  const backendReadings = readingResult && readingResult.auth0Sub === selectedPatient?.auth0Sub ? readingResult.data : [];
+  const backendReadings = demo ? selectedPatient?.demoReadings ?? [] : readingResult && readingResult.auth0Sub === selectedPatient?.auth0Sub ? readingResult.data : [];
   const patientVisits = selectedPatient?.auth0Sub && patientVisitResult?.auth0Sub === selectedPatient.auth0Sub ? patientVisitResult.visits : [];
   const latestPatientVisit = patientVisits.find((visit) => !visit.legacy_reading) || null;
 
@@ -182,11 +250,12 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
   };
 
   useEffect(() => {
+    if (demo) return;
     fetchUnassignedReadings();
     fetchSeats();
     const interval = setInterval(() => { fetchUnassignedReadings(); fetchSeats(); }, READING_POLL_INTERVAL);
     return () => clearInterval(interval);
-  }, [fetchUnassignedReadings, fetchSeats]);
+  }, [demo, fetchUnassignedReadings, fetchSeats]);
 
   useEffect(() => {
     const auth0Sub = selectedPatient?.auth0Sub;
@@ -202,7 +271,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
     refresh();
     const interval = setInterval(refresh, READING_POLL_INTERVAL);
     return () => { clearInterval(interval); loader.dispose(); };
-  }, [selectedPatient?.auth0Sub, readingRefresh]);
+  }, [selectedPatient?.auth0Sub, selectedPatientId, readingRefresh]);
 
   // Effective connection state (allows testing offline state in demo mode)
   const isEffectiveOnline = queueOnline;
@@ -213,11 +282,19 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
 
     const latest = backendReadings[0];
     if (latest) {
-      const takenAt = new Date(latest.timestamp).toLocaleString();
+      const takenAt = latest.timestamp && Number.isFinite(Date.parse(latest.timestamp))
+        ? new Date(latest.timestamp).toLocaleString() : null;
+      const source = demo ? "Simulated" : latest.source === "nuri_robot" ? "Measured by Nuri" : "Recorded reading";
+      const measurement = (key, unit) => {
+        const value = readingValue(latest[key], key);
+        return value === null
+          ? { value, unit, state: "not_measured", source: "Not recorded", takenAt: null }
+          : { value, unit, state: "measured", source, takenAt };
+      };
       return {
-        hr: { value: latest.heart_rate ?? null, unit: "bpm", state: latest.heart_rate != null ? "measured" : "not_measured", source: latest.source === "nuri_robot" ? "Measured by Nuri" : "Recorded reading", takenAt },
-        spo2: { value: latest.spo2 ?? null, unit: "%", state: latest.spo2 != null ? "measured" : "not_measured", source: "Measured by Nuri", takenAt },
-        temp: { value: latest.temperature ?? null, unit: "°C", state: latest.temperature != null ? "measured" : "not_measured", source: "Measured by Nuri", takenAt },
+        hr: measurement("heart_rate", "bpm"),
+        spo2: measurement("spo2", "%"),
+        temp: measurement("temperature", "°C"),
         bp: { value: null, unit: "mmHg", state: "not_measured", source: "Manual entry only", takenAt: null },
       };
     }
@@ -252,6 +329,11 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
     <div className={`min-h-screen transition-colors flex flex-col ${
       darkMode ? "dark bg-[#101722] text-[#F2F5FA]" : "bg-[#F5F7FA] text-[#172334]"
     }`}>
+      {!opsOpen && selectedPatient && (
+        <PatientAssistant key={selectedPatient?.auth0Sub ?? selectedPatient?.id}
+          patient={selectedPatient} readings={backendReadings}
+          loaded={demo || (!!readingResult && readingResult.auth0Sub === selectedPatient?.auth0Sub)} />
+      )}
       {/* Header */}
       <header className={`sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b ${
         darkMode ? "bg-[#101722] border-[#253247]" : "bg-[#F5F7FA] border-[#E2E8F0]"
@@ -267,13 +349,13 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
               </h1>
             </div>
             <p className="text-xs text-[#465569] dark:text-[#AAB7C8]">
-              Registered patients &amp; recorded vitals
+              {demo ? "Demo mode · Synthetic data only" : "Registered patients & recorded vitals"}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Staff Operations Drawer Trigger (closed by default) */}
+          {!demo && (
           <button
             type="button"
             onClick={() => setOpsOpen(true)}
@@ -286,6 +368,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Operations</span>
           </button>
+          )}
 
           {/* Account Menu (Theme & Switch Role) */}
           <div className="relative" onKeyDown={e => { if (e.key === "Escape") setAccountMenuOpen(false); }}>
@@ -627,13 +710,13 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
 
                 {/* Previous Readings Panel (1-3 dated past visits, clearly separated from today) */}
                 {showPreviousReadings && (() => {
-                  const prevList = backendReadings.slice(1, 4).map((r) => ({
+                  const prevList = backendReadings.slice(1, demo ? 5 : 4).map((r) => ({
                       date: new Date(r.timestamp).toLocaleString(),
                       hr: r.heart_rate != null ? `${r.heart_rate} bpm` : "Not recorded",
                       spo2: r.spo2 != null ? `${r.spo2}%` : "Not recorded",
                       temp: r.temperature != null ? `${r.temperature} °C` : "Not recorded",
                       bp: null,
-                      source: r.source === "nuri_robot" ? "Measured by Nuri" : "Recorded reading",
+                      source: demo ? "Simulated" : r.source === "nuri_robot" ? "Measured by Nuri" : "Recorded reading",
                     }));
 
                   return (
@@ -688,7 +771,7 @@ export default function DoctorDashboard({ darkMode, setDarkMode }) {
       </main>
 
       {/* Staff Operations Drawer (closed by default) */}
-      {opsOpen && (
+      {!demo && opsOpen && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div
             className="scrim fixed inset-0 bg-slate-900/40 backdrop-blur-xs"

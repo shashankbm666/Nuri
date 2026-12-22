@@ -2,6 +2,7 @@ import { reportName } from "./reportName";
 
 export async function getReport(visit, patient, signal) {
   const name = reportName(visit, patient);
+  if (visit.source === "demo") return renderLocal(visit, patient, signal, "DEMO_" + name);
   const base = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
   const { name: displayName, patientId, age, sex, gender } = patient;
   const { reading_id, reading_at, heart_rate, spo2, temperature, source, legacy_reading,
@@ -22,7 +23,10 @@ export async function getReport(visit, patient, signal) {
   }
   if (![404, 405, 501].includes(response.status)) throw new Error("Report unavailable");
 
-  // Original servers have no PDF endpoint.
+  return renderLocal(visit, patient, signal, name);
+}
+
+async function renderLocal(visit, patient, signal, name) {
   const [{ reportPdf }, regular, bold] = await Promise.all([
     import("./reportPdf"),
     import("@fontsource/source-sans-3/files/source-sans-3-latin-400-normal.woff?url"),

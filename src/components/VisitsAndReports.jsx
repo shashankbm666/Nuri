@@ -21,11 +21,14 @@ function groupByDay(visits) {
   return [...days.values()].sort((a, b) => (b.date?.getTime() || 0) - (a.date?.getTime() || 0));
 }
 
+// Demo visit slots stay selected when Shift+R replaces their readings.
+const reportSelection = visit => visit.source === "demo" ? visit.id : visit.reading_id;
+
 export default function VisitsAndReports({ visits = [], patient, readingsOnly, seat, loading, error, cardClass, onStartCheckin }) {
   const { language, t } = useLanguage();
   const [fullReportId, setFullReportId] = useState(null);
   const groupedDays = groupByDay(visits);
-  const selectedReport = fullReportId == null ? null : visits.find((visit) => visit.reading_id === fullReportId);
+  const selectedReport = fullReportId == null ? null : visits.find(visit => reportSelection(visit) === fullReportId);
   const todayVisit = visits.find((visit) => {
     if (visit.legacy_reading) return false;
     const date = new Date(visit.occurred_at);
@@ -94,7 +97,7 @@ export default function VisitsAndReports({ visits = [], patient, readingsOnly, s
                           </p>
                         </div>
                         {visit.reading_id ? (
-                          <button type="button" onClick={() => setFullReportId(visit.reading_id)}
+                          <button type="button" onClick={() => setFullReportId(reportSelection(visit))}
                             className="inline-flex items-center gap-1.5 min-h-11 text-xs font-semibold text-blue-700 dark:text-blue-300 hover:underline">
                             <FileText className="size-4" aria-hidden="true" />{t("View full report")}
                           </button>
@@ -109,7 +112,7 @@ export default function VisitsAndReports({ visits = [], patient, readingsOnly, s
         )}
       </section>
 
-      {selectedReport && <ReportViewer key={selectedReport.reading_id} visit={selectedReport} patient={patient} onClose={() => setFullReportId(null)} />}
+      {selectedReport && <ReportViewer key={selectedReport.source === "demo" ? selectedReport.reading_at : selectedReport.reading_id} visit={selectedReport} patient={patient} onClose={() => setFullReportId(null)} />}
     </div>
   );
 }

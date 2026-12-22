@@ -48,7 +48,7 @@ export default function Header({
           <span className={`w-2 h-2 rounded-full ${
             sensorConnected ? "bg-emerald-500" : "bg-slate-400"
           }`} />
-          <span>{sensorConnected ? t("Online") : t("Offline")}</span>
+          <span>{patient?.status === "Demo" ? t("Demo") : sensorConnected ? t("Online") : t("Offline")}</span>
         </div>
 
         <ThemeToggle darkMode={darkMode} setDarkMode={setDarkMode} variant="button" />

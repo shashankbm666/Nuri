@@ -5,6 +5,13 @@ export const PatientLanguage = createContext("en");
 
 // Values follow Hindi, Kannada, Spanish. Keep the English survey answers for storage.
 const messages = {
+  "Demo": ["डेमो","ಮಾದರಿ","Demostración"],
+  "Demo · 5 visits and reports": ["डेमो · 5 विज़िट और रिपोर्ट","ಮಾದರಿ · 5 ಭೇಟಿಗಳು ಮತ್ತು ವರದಿಗಳು","Demostración · 5 visitas e informes"],
+  "Simulated readings from the last five days.": ["पिछले पाँच दिनों के उदाहरण के माप।","ಕಳೆದ ಐದು ದಿನಗಳ ಮಾದರಿ ಅಳತೆಗಳು.","Mediciones simuladas de los últimos cinco días."],
+  "Additional symptoms": ["अन्य लक्षण","ಹೆಚ್ಚುವರಿ ಲಕ್ಷಣಗಳು","Otros síntomas"],
+  "Reported warning signs": ["बताए गए चेतावनी संकेत","ತಿಳಿಸಿದ ಎಚ್ಚರಿಕೆ ಸೂಚನೆಗಳು","Señales de alerta indicadas"],
+  "None": ["कोई नहीं","ಯಾವುದೂ ಇಲ್ಲ","Ninguno"],
+  "Sore throat": ["गले में खराश","ಗಂಟಲು ನೋವು","Dolor de garganta"],
   "Patient profile": ["मरीज़ की प्रोफ़ाइल","ರೋಗಿಯ ಪ್ರೊಫೈಲ್","Perfil del paciente"],
   "Patient ID": ["मरीज़ की आईडी","ರೋಗಿಯ ಐಡಿ","ID del paciente"],
   "Email address": ["ईमेल पता","ಇಮೇಲ್ ವಿಳಾಸ","Correo electrónico"],
