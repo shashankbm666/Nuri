@@ -211,8 +211,6 @@ function Dashboard({ darkMode, setDarkMode, display }) {
   // Profile (height/weight) is asked only once (onboarding).
   useEffect(() => {
     if (patient?.patientId) {
-      // Clear any previous triage so user must fill it again this session
-      localStorage.removeItem(`nuri_patient_triage_${patient.patientId}`);
       setTriageRecord(null);
     }
   }, [patient?.patientId]);

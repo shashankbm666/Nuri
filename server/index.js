@@ -136,9 +136,20 @@ app.get("/api/health", async (req, res) => {
 // ── Doctor Session Auth ───────────────────────────────────────────────────────
 const doctorFailures = new Map();
 const doctorSessions = new Map();
+const sessionCookie = "__Secure-nuri_doctor";
+const cookieOptions = { httpOnly: true, secure: true, sameSite: "strict", path: "/api/doctor" };
+
+// The frontend proxies these requests from its own origin. Cross-origin forms
+// cannot supply this header, and it isn't allowed by our CORS preflight.
+app.use("/api/doctor", (req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  if (req.get("X-Nuri-Client") !== "doctor") return res.sendStatus(403);
+  next();
+});
 
 function verifyDoctorToken(req) {
-  const token = req.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
+  const token = req.get("Cookie")?.split(/;\s*/).find(pair => pair.startsWith(sessionCookie + "="))
+    ?.slice(sessionCookie.length + 1);
   return token && doctorSessions.get(token) > Date.now() ? token : null;
 }
 
@@ -165,9 +176,10 @@ app.post("/api/doctor/session", (req, res) => {
 
   doctorFailures.delete(req.ip);
   for (const [id, expires] of doctorSessions) if (expires <= now) doctorSessions.delete(id);
+  doctorSessions.delete(verifyDoctorToken(req));
   const token = crypto.randomUUID();
   doctorSessions.set(token, now + 8 * 60 * 60 * 1000);
-  res.json({ token });
+  res.cookie(sessionCookie, token, cookieOptions).sendStatus(204);
 });
 
 app.get("/api/doctor/session", (req, res) => {
@@ -179,7 +191,7 @@ app.get("/api/doctor/session", (req, res) => {
 app.delete("/api/doctor/session", (req, res) => {
   const token = verifyDoctorToken(req);
   if (token) doctorSessions.delete(token);
-  res.sendStatus(204);
+  res.clearCookie(sessionCookie, cookieOptions).sendStatus(204);
 });
 
 // ── GET /api/patients  (list all) ────────────────────────────────────────────
@@ -572,9 +584,10 @@ const SEAT_PRIORITY = {
 
 // ── GET /api/seats ────────────────────────────────────────────────────────────
 // Returns all 4 seats with current status, occupant name, and robot job dispatch status
-app.get("/api/seats", async (req, res) => {
+app.get(["/api/seats", "/api/doctor/seats"], async (req, res) => {
   try {
-    const doctor = verifyDoctorToken(req);
+    const doctor = req.path !== "/api/seats";
+    if (doctor && !verifyDoctorToken(req)) return res.sendStatus(401);
     res.set("Cache-Control", "private, no-store");
     const surveyFields = doctor && (await surveySchema).surveys ? ", rj.triage_data" : "";
     const result = await pool.query(`

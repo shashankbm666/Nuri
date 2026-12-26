@@ -7,7 +7,7 @@ const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
 const OpdContext = createContext(null);
 
 export function OpdProvider({ children }) {
-  const { token } = useDoctorAuth();
+  const { doctorRequest } = useDoctorAuth();
   const [snapshot, setSnapshot] = useState(null);
   const pending = useRef(null);
 
@@ -22,9 +22,7 @@ export function OpdProvider({ children }) {
       if (pending.current === controller) setSnapshot({ seats: null, patients: [], queueError: true });
     }, 60000);
     try {
-      const res = await fetch(BACKEND_URL + "/api/seats", {
-        headers: { Authorization: "Bearer " + token }, signal, cache: "no-store",
-      });
+      const res = await doctorRequest("seats", { signal });
       if (!res.ok) throw new Error();
       const { data } = await res.json();
       const seats = CONFIGURED_SEATS.map(name => data.find(s => s.name === name))
@@ -56,7 +54,7 @@ export function OpdProvider({ children }) {
       clearTimeout(timeout);
       if (pending.current === controller) pending.current = null;
     }
-  }, [token]);
+  }, [doctorRequest]);
 
   useEffect(() => () => pending.current?.abort(), []);
   return (

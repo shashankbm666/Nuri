@@ -19,20 +19,6 @@ export function getLatestVitalsForPatient(patientId) {
     return patientVitalsStore[patientId];
   }
 
-  // Check local storage for any persisted real readings for this patient
-  if (typeof localStorage !== "undefined") {
-    const saved = localStorage.getItem(`nuri_patient_vitals_${patientId}`);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        patientVitalsStore[patientId] = parsed;
-        return parsed;
-      } catch (e) {
-        console.error("Failed to parse patient vitals from local storage", e);
-      }
-    }
-  }
-
   return null;
 }
 
@@ -47,8 +33,5 @@ export function saveVitalsReadingForPatient(patientId, readingData) {
     syncedAgoText: "Recorded " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
   };
   patientVitalsStore[patientId] = record;
-  if (typeof localStorage !== "undefined") {
-    localStorage.setItem(`nuri_patient_vitals_${patientId}`, JSON.stringify(record));
-  }
   return record;
 }

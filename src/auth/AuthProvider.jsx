@@ -1,4 +1,4 @@
-﻿import React, { createContext, useContext, useState, useEffect } from "react";
+﻿import React, { createContext, useContext, useState } from "react";
 import { Auth0Provider as RealAuth0Provider, useAuth0 } from "@auth0/auth0-react";
 
 /**
@@ -21,14 +21,6 @@ const CustomAuthContext = createContext(null);
 function RealAuthBridge({ children }) {
   const auth0 = useAuth0();
   
-  // Clean up any stale mock session keys when real Auth0 is active
-  useEffect(() => {
-    if (auth0.isAuthenticated) {
-      localStorage.removeItem("nuri_mock_auth");
-      localStorage.removeItem("nuri_mock_user");
-    }
-  }, [auth0.isAuthenticated]);
-
   return (
     <CustomAuthContext.Provider value={{
       isAuthenticated: auth0.isAuthenticated,
@@ -44,48 +36,36 @@ function RealAuthBridge({ children }) {
   );
 }
 
-// Fallback provider only for local offline sandbox testing when env credentials are intentionally absent
+// Only a synthetic identifier survives a refresh in local test mode.
+function mockIdentity(id) {
+  return { name: "Verified Patient", email: id + "@example.invalid", picture: null, sub: "auth0|local_" + id };
+}
+
 function MockAuthFallbackProvider({ children }) {
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    return localStorage.getItem("nuri_mock_auth") === "true";
-  });
-  const [isLoading, setIsLoading] = useState(false);
   const [user, setUser] = useState(() => {
-    const saved = localStorage.getItem("nuri_mock_user");
-    return saved ? JSON.parse(saved) : null;
+    try {
+      const id = sessionStorage.getItem("nuri_mock_id");
+      return /^[0-9a-f]{32}$/.test(id) ? mockIdentity(id) : null;
+    } catch { return null; }
   });
 
-  const loginWithRedirect = async () => {
-    setIsLoading(true);
-    setTimeout(() => {
-      // Dynamic fallback without any hardcoded/stale mock emails
-      const mockUser = {
-        name: "Verified Patient",
-        email: "",
-        picture: null,
-        sub: `auth0|local_${Math.floor(100000 + Math.random() * 900000)}`
-      };
-      localStorage.setItem("nuri_mock_auth", "true");
-      localStorage.setItem("nuri_mock_user", JSON.stringify(mockUser));
-      setUser(mockUser);
-      setIsAuthenticated(true);
-      setIsLoading(false);
-      window.location.hash = "#/patient/dashboard";
-    }, 300);
+  const loginWithRedirect = () => {
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+    try { sessionStorage.setItem("nuri_mock_id", id); } catch { /* Memory only. */ }
+    setUser(mockIdentity(id));
+    window.location.hash = "#/patient/dashboard";
   };
 
   const logout = () => {
-    localStorage.removeItem("nuri_mock_auth");
-    localStorage.removeItem("nuri_mock_user");
-    setIsAuthenticated(false);
+    try { sessionStorage.removeItem("nuri_mock_id"); } catch { /* Memory only. */ }
     setUser(null);
     window.location.hash = "#/";
   };
 
   return (
     <CustomAuthContext.Provider value={{
-      isAuthenticated,
-      isLoading,
+      isAuthenticated: !!user,
+      isLoading: false,
       user,
       loginWithRedirect,
       logout,

@@ -62,11 +62,6 @@ export default function PatientOnboardingModal({ user, onComplete }) {
       registeredAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + ", Today"
     };
 
-    // Save profile locally tied strictly to this specific Auth0 user sub
-    if (user?.sub) {
-      localStorage.setItem(`nuri_patient_profile_${user.sub}`, JSON.stringify(patientProfile));
-    }
-
     onComplete(patientProfile);
   };
 

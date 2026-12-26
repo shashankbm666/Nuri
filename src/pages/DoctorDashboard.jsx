@@ -117,7 +117,7 @@ function surveyDate(value, detailed = false) {
 }
 
 function PatientSurveys({ patient, refreshSeats, demo }) {
-  const { token } = useDoctorAuth();
+  const { doctorRequest } = useDoctorAuth();
   const dialog = React.useRef(null);
   const pending = React.useRef(null);
   const [records, setRecords] = useState(null);
@@ -128,7 +128,7 @@ function PatientSurveys({ patient, refreshSeats, demo }) {
   const [deleting, setDeleting] = useState(null);
   const current = patient.triage;
   const canBrowse = !demo && patient.databaseId != null;
-  const url = BACKEND_URL + "/api/doctor/patients/" + patient.databaseId + "/surveys";
+  const url = "patients/" + patient.databaseId + "/surveys";
 
   useEffect(() => {
     if (!canBrowse || deleting !== null) return;
@@ -136,9 +136,7 @@ function PatientSurveys({ patient, refreshSeats, demo }) {
     pending.current = controller;
     const load = async () => {
       try {
-        const res = await fetch(url, {
-          headers: { Authorization: "Bearer " + token }, cache: "no-store", signal: controller.signal,
-        });
+        const res = await doctorRequest(url, { signal: controller.signal });
         if (!res.ok) throw new Error();
         const { data } = await res.json();
         if (controller.signal.aborted) return;
@@ -150,7 +148,7 @@ function PatientSurveys({ patient, refreshSeats, demo }) {
     };
     load();
     return () => controller.abort();
-  }, [canBrowse, url, token, current?.surveyId, revision, deleting]);
+  }, [canBrowse, url, doctorRequest, current?.surveyId, revision, deleting]);
 
   // A missing current survey must never make a previous visit look current.
   const past = (records ?? []).filter(row => row.id !== current?.surveyId);
@@ -172,9 +170,7 @@ function PatientSurveys({ patient, refreshSeats, demo }) {
     setDeleting(record.id);
     setError("");
     try {
-      const res = await fetch(url + "/" + record.id, {
-        method: "DELETE", headers: { Authorization: "Bearer " + token },
-      });
+      const res = await doctorRequest(url + "/" + record.id, { method: "DELETE" });
       if (!res.ok && res.status !== 404) throw new Error();
       setRecords(items => items.filter(item => item.id !== record.id));
       if (selectedId === record.id) setSelectedId(null);
@@ -298,9 +294,16 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
   const [queueOnline, setQueueOnline] = useState(true);
   const [lastUpdated, setLastUpdated] = useState(null);
 
-  const handleSwitchRole = () => {
-    doctorLogout();
-    navigate("/");
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
+  const handleSwitchRole = async () => {
+    setSigningOut(true);
+    setLogoutFailed(false);
+    if (await doctorLogout()) navigate("/", { replace: true });
+    else {
+      setSigningOut(false);
+      setLogoutFailed(true);
+    }
   };
 
   const [now, setNow] = useState(Date.now);
@@ -520,11 +523,13 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
                 <button
                   type="button"
                   onClick={handleSwitchRole}
+                  disabled={signingOut}
                   className="w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Switch Role</span>
+                  <span>{signingOut ? "Signing out…" : "Switch Role"}</span>
                 </button>
+                {logoutFailed && <p role="alert" className="p-2 text-xs text-rose-600">Sign-out failed. Please retry.</p>}
               </div>
             )}
           </div>

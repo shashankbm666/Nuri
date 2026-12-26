@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/doctor/:path*",
+      "destination": "https://nuribackend.onrender.com/api/doctor/:path*"
+    }
+  ]
+}
