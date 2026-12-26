@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "Nuri Vitals Station",
+  "short_name": "Nuri",
+  "description": "Check in, view your assigned seat and review your vitals.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#1854CF",
+  "background_color": "#F5F7FA",
+  "icons": [
+    {
+      "src": "/nuri-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/nuri-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/nuri-maskable.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
