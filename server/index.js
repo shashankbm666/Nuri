@@ -40,7 +40,14 @@ const surveySchema = pool.query(`
     AND attname = 'triage_data' AND NOT attisdropped) AS surveys,
   EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'readings'::regclass
     AND attname = 'robot_job_id' AND NOT attisdropped) AS linked
-`).then(result => result.rows[0]).catch(() => {
+`).then(async ({ rows: [schema] }) => {
+  if (!schema.surveys) {
+    // Older installations stored only priority on the job.
+    await pool.query("ALTER TABLE robot_jobs ADD COLUMN IF NOT EXISTS triage_data JSONB");
+    schema.surveys = true;
+  }
+  return schema;
+}).catch(() => {
   console.warn("Visit schema unavailable. Using legacy readings until restart.");
   return { surveys: false, linked: false };
 });
@@ -408,6 +415,7 @@ app.get("/api/patients/:sub/readings", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT r.id, r.heart_rate, r.spo2, r.temperature, r.source, r.timestamp
+              ${(await surveySchema).linked ? ", r.robot_job_id" : ""}
        FROM readings r
        JOIN patients p ON r.patient_id = p.id
        WHERE p.auth0_sub = $1
@@ -512,7 +520,10 @@ app.get("/api/seats", async (req, res) => {
 // Body: { auth0_sub, priority: "red"|"orange"|"yellow"|"green"|"blue" }
 app.post("/api/seats/assign", async (req, res) => {
   const { auth0_sub, priority } = req.body;
-  const triageData = (await surveySchema).surveys ? normalizeTriageData(req.body.triage_data) : null;
+  const triageData = normalizeTriageData(req.body.triage_data);
+  if (triageData && !(await surveySchema).surveys) {
+    return res.status(503).json({ error: "Survey storage unavailable. Please contact the front desk." });
+  }
   if (!auth0_sub) return res.status(400).json({ error: "auth0_sub is required" });
   if (typeof priority !== "string" || !Object.hasOwn(SEAT_PRIORITY, priority)) return res.status(400).json({ error: "priority is required" });
 

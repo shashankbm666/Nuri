@@ -108,7 +108,11 @@ function elapsed(start, now, active) {
 }
 
 function SurveySummary({ survey }) {
-  if (!survey) return null;
+  if (!survey) return (
+    <p className="mt-4 border-t border-slate-200 pt-4 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+      No survey available for this visit.
+    </p>
+  );
   const warnings = Object.entries(flags).filter(([key]) => survey.redFlags?.[key] === true);
   return (
     <div className="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700 text-sm">
@@ -217,11 +221,10 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
     };
     load();
     return () => { active = false; controller.abort(); };
-  }, [selectedPatient?.auth0Sub]);
+  }, [selectedPatient?.auth0Sub, selectedPatient?.jobId]);
 
   const backendReadings = demo ? selectedPatient?.demoReadings ?? [] : readingResult && readingResult.auth0Sub === selectedPatient?.auth0Sub ? readingResult.data : [];
   const patientVisits = selectedPatient?.auth0Sub && patientVisitResult?.auth0Sub === selectedPatient.auth0Sub ? patientVisitResult.visits : [];
-  const latestPatientVisit = patientVisits.find((visit) => !visit.legacy_reading) || null;
 
   const fetchUnassignedReadings = useCallback(async () => {
     try {
@@ -297,7 +300,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
       setReadingResult({ auth0Sub, data });
       setQueueOnline(true);
       setLastUpdated(new Date().toLocaleTimeString());
-    }, () => { setReadingResult(null); setQueueOnline(false); });
+    }, () => { setReadingResult({ auth0Sub, data: [], failed: true }); setQueueOnline(false); });
     const refresh = () => loader.load(BACKEND_URL, auth0Sub);
     refresh();
     const interval = setInterval(refresh, READING_POLL_INTERVAL);
@@ -307,12 +310,17 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
   // Effective connection state (allows testing offline state in demo mode)
   const isEffectiveOnline = demo || (queueOnline && !queueError);
 
-  const latest = backendReadings[0];
+  const latest = demo ? backendReadings[0] : backendReadings.find(reading =>
+    reading.robot_job_id != null
+      ? reading.robot_job_id === selectedPatient?.jobId
+      : Date.parse(reading.timestamp) >= selectedPatient?.started
+  );
+  const previous = backendReadings.filter(reading => reading !== latest);
   const readingTime = latest && Number.isFinite(Date.parse(latest.timestamp))
     ? new Date(latest.timestamp).toLocaleString() : null;
   const survey = selectedPatient?.jobId != null
     ? selectedPatient.triage ?? patientVisits.find(v => v.visit_id === selectedPatient.jobId)?.triage_data
-    : selectedPatient?.triage ?? latestPatientVisit?.triage_data;
+    : selectedPatient?.triage;
 
   const handleRobotAction = async (action, seat) => {
     if (robotBusy) return;
@@ -338,7 +346,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
       {!opsOpen && selectedPatient && (
         <PatientAssistant key={selectedPatient?.auth0Sub ?? selectedPatient?.id}
           patient={selectedPatient} readings={backendReadings}
-          loaded={demo || (!!readingResult && readingResult.auth0Sub === selectedPatient?.auth0Sub)} />
+          loaded={demo || (!!readingResult && !readingResult.failed && readingResult.auth0Sub === selectedPatient?.auth0Sub)} />
       )}
       {/* Header */}
       <header className={`sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b ${
@@ -578,13 +586,13 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
                     </dl>
                   </div>
                 </div>
-                <SurveySummary key={selectedPatient.id} survey={survey} />
+                <SurveySummary key={selectedPatient.jobId ?? selectedPatient.id} survey={survey} />
               </div>
 
               <div className="rounded-2xl p-5 border space-y-4 bg-white border-[#E2E8F0] dark:bg-[#182231] dark:border-[#253247]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold">Latest vitals</h3>
-                  {backendReadings.length > 1 && <button type="button" aria-expanded={showPreviousReadings}
+                  {previous.length > 0 && <button type="button" aria-expanded={showPreviousReadings}
                     onClick={() => setShowPreviousReadings(v => !v)}
                     className="text-xs font-semibold text-blue-700 dark:text-blue-300 hover:underline cursor-pointer">
                     {showPreviousReadings ? "Hide previous readings" : "Previous readings"}
@@ -602,11 +610,19 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
                     })}
                   </dl>
                   <p className="text-xs text-slate-500 dark:text-slate-400">{[demo ? "Simulated" : latest.source === "nuri_robot" ? "Nuri station" : latest.source === "manual" ? "Manual entry" : null, readingTime].filter(Boolean).join(" · ")}</p>
-                </> : <p className="text-sm text-slate-500">{readingResult?.auth0Sub === selectedPatient.auth0Sub ? "No readings yet" : "Readings unavailable"}</p>}
+                </> : readingResult?.auth0Sub === selectedPatient.auth0Sub && !readingResult.failed ? (
+                  <div role="status" className="flex items-center gap-3 py-2 text-sm text-slate-600 dark:text-slate-300">
+                    <span aria-hidden="true" className="relative mx-1 flex size-2.5">
+                      <span className="absolute inset-0 rounded-full bg-blue-400 opacity-60 motion-safe:animate-ping" />
+                      <span className="relative size-full rounded-full bg-blue-600 dark:bg-blue-400" />
+                    </span>
+                    Waiting for vitals
+                  </div>
+                ) : <p className="text-sm text-slate-500">{readingResult?.failed ? "Readings unavailable" : "Checking vitals…"}</p>}
 
                 {/* Previous Readings Panel (1-3 dated past visits, clearly separated from today) */}
                 {showPreviousReadings && (() => {
-                  const prevList = backendReadings.slice(1, demo ? 5 : 4).map((r) => ({
+                  const prevList = previous.slice(0, demo ? 4 : 3).map((r) => ({
                       date: new Date(r.timestamp).toLocaleString(),
                       hr: r.heart_rate != null ? `${r.heart_rate} bpm` : "Not recorded",
                       spo2: r.spo2 != null ? `${r.spo2}%` : "Not recorded",
