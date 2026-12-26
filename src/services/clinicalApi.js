@@ -1,3 +1,13 @@
+export const CONFIGURED_SEATS = ["R2", "R1", "L1", "L2"];
+
+// ON DELETE SET NULL can leave the previous status and timestamp behind.
+export function normalizeSeat(seat) {
+  if (seat.status === "occupied" && seat.patient_id === null && seat.job_id == null) {
+    return { ...seat, status: "available", assigned_at: null, patient_name: null };
+  }
+  return seat;
+}
+
 // The legacy API has patient readings, not visit-linked readings. Never infer a visit.
 export function createReadingLoader(fetcher, onData, onError) {
   let disposed = false;
@@ -19,10 +29,10 @@ export function createReadingLoader(fetcher, onData, onError) {
   };
 }
 
-export async function sendRobotCommand(fetcher, base, action, seat) {
+export async function sendRobotCommand(fetcher, base, action, seat, jobId) {
   if (!['dispatch', 'cancel'].includes(action) || !['R1', 'R2', 'L1', 'L2'].includes(seat)) throw new Error('Invalid robot request');
   const response = await fetcher(base + '/api/robot/' + action, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seat_name: seat }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seat_name: seat, job_id: jobId }),
   });
   if (!response.ok) throw new Error('Robot request rejected');
   const json = await response.json();

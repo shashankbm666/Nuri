@@ -1,188 +1,71 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
+import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from "react";
 import { generatePatientId } from "../components/PatientOnboardingModal";
-import { getPatientTriageSurvey } from "../services/triageService";
-
-/**
- * ============================================================================
- * OPD DATA CONTEXT — Real PostgreSQL Backend Bridge
- * ============================================================================
- *
- * Data source of truth: the Nuri backend (PostgreSQL via Render).
- * On mount the OpdProvider fetches ALL registered patients from GET /api/patients
- * and seeds the queue — so the Doctor Dashboard survives page refreshes.
- *
- * - registerOrUpdatePatientInQueue() deduplicates by auth0Sub.
- * - Triage is restored from localStorage (keyed by deterministic MED-XXXXX id).
- * - localStorage is NOT used for patient identity — only triage survey records.
- */
+import { CONFIGURED_SEATS, normalizeSeat } from "../services/clinicalApi";
+import { useDoctorAuth } from "../auth/DoctorAuthContext";
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
-
 const OpdContext = createContext(null);
 
 export function OpdProvider({ children }) {
-  const [patients, setPatients] = useState([]);
-  const [queueLoading, setQueueLoading] = useState(true);
+  const { token } = useDoctorAuth();
+  const [snapshot, setSnapshot] = useState(null);
+  const pending = useRef(null);
 
-  // ── Seed queue from backend on mount ─────────────────────────────────────
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await fetch(`${BACKEND_URL}/api/patients`);
-        if (!res.ok) return;
-        const { data } = await res.json();
-        if (!Array.isArray(data) || data.length === 0) return;
-
-        const seeded = data.map((row) => {
-          const patientId = generatePatientId(row.auth0_sub);
-          const triage = getPatientTriageSurvey(patientId);
-
-          return {
-            id: patientId,
-            auth0Sub: row.auth0_sub,
-            databaseId: row.id,
-            registeredAt: row.created_at,
-            name: row.full_name,
-            age: row.age || "—",
-            gender: row.gender || "Unknown",
-            weight: row.weight_kg ? `${row.weight_kg} kg` : null,
-            height: row.height_cm ? `${row.height_cm} cm` : null,
-            timeWaiting: null,
-            timeWaitingMinutes: null,
-            inQueue: true,
-            status: "Ready for Consult",
-            triage: triage
-              ? {
-                  patientId,
-                  chiefComplaint: triage.chiefComplaint,
-                  redFlags: triage.redFlags || {},
-                  severityRating: triage.severityRating || null,
-                  additionalSymptoms: triage.additionalSymptoms || [],
-                  computedPriority: triage.computedPriority || null,
-                  submittedAt: triage.submittedAt || null,
-                }
-              : null,
-            vitals: null,
-            history: [],
-          };
-        });
-
-        setPatients(seeded);
-      } catch (err) {
-        console.error("[OpdContext] Failed to seed queue from backend:", err.message);
-      } finally {
-        setQueueLoading(false);
+  const fetchSeats = useCallback(async (background = false) => {
+    if (background && pending.current) return;
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const { signal } = controller;
+    const timeout = setTimeout(() => {
+      controller.abort();
+      if (pending.current === controller) setSnapshot({ seats: null, patients: [], queueError: true });
+    }, 60000);
+    try {
+      const res = await fetch(BACKEND_URL + "/api/seats", {
+        headers: { Authorization: "Bearer " + token }, signal, cache: "no-store",
+      });
+      if (!res.ok) throw new Error();
+      const { data } = await res.json();
+      const seats = CONFIGURED_SEATS.map(name => data.find(s => s.name === name))
+        .filter(Boolean).map(normalizeSeat);
+      if (!seats.length) throw new Error();
+      const occupied = seats.filter(s => s.status === "occupied");
+      // Older backends include priority for doctors but return profiles separately.
+      let profiles = [];
+      if (occupied.some(s => !s.auth0_sub && Object.hasOwn(s, "priority"))) {
+        const response = await fetch(BACKEND_URL + "/api/patients", { signal, cache: "no-store" });
+        if (!response.ok) throw new Error();
+        profiles = (await response.json()).data;
       }
-    })();
-  }, []); // run once on mount
-
-  /**
-   * Adds or updates a patient in the OPD Triage Queue.
-   * Deduplication: if a patient with the same auth0Sub or patientId already
-   * exists in the queue, their record is updated rather than duplicated.
-   */
-  const registerOrUpdatePatientInQueue = useCallback(({ profile, triageRecord, vitals }) => {
-    if (!profile || !profile.patientId) return;
-
-    setPatients((prev) => {
-      const existingIndex = prev.findIndex(
-        (p) =>
-          p.id === profile.patientId ||
-          (profile.auth0Sub && p.auth0Sub === profile.auth0Sub)
-      );
-
-      const patientEntry = {
-        id: profile.patientId,
-        auth0Sub: profile.auth0Sub || null,
-        name: profile.name,
-        age: typeof profile.age === "number" ? profile.age : parseInt(profile.age) || "—",
-        gender: profile.gender || "Unknown",
-        weight: profile.weight || null,
-        height: profile.height || null,
-        timeWaiting: null,
-        timeWaitingMinutes: null,
-        inQueue: true,
-        status: "Ready for Consult",
-        triage: triageRecord
-          ? {
-              patientId: profile.patientId,
-              chiefComplaint: triageRecord.chiefComplaint,
-              redFlags: triageRecord.redFlags || {},
-              severityRating: triageRecord.severityRating || null,
-              additionalSymptoms: triageRecord.additionalSymptoms || [],
-              computedPriority: triageRecord.computedPriority || null,
-              submittedAt: triageRecord.submittedAt || null,
-            }
-          : null,
-        vitals: vitals
-          ? {
-              heartRate: vitals.heartRate?.value ?? null,
-              spO2: vitals.spO2?.value ?? null,
-              temperature: vitals.temperature?.value ?? null,
-              recordedAt: "Just now",
-              healthStatus: "Normal",
-            }
-          : null,   // No vitals yet — Doctor panel shows empty state, not fake numbers
-        history: vitals
-          ? [
-              {
-                id: `READ-${Date.now()}`,
-                timestamp: "Today, Just now",
-                heartRate: vitals?.heartRate?.value ?? null,
-                spO2: vitals?.spO2?.value ?? null,
-                temperature: vitals?.temperature?.value ?? null,
-                status: "Normal",
-              },
-            ]
-          : [],
-      };
-
-      if (existingIndex >= 0) {
-        // Update existing — never duplicate a returning user
-        const updated = [...prev];
-        updated[existingIndex] = {
-          ...updated[existingIndex],
-          ...patientEntry,
-          history: [
-            ...(patientEntry.history || []),
-            ...(updated[existingIndex].history || []),
-          ],
+      const patients = occupied.map(seat => {
+        const row = seat.auth0_sub ? seat : profiles.find(p => p.id === seat.patient_id);
+        if (!row?.auth0_sub || !seat.patient_id) throw new Error();
+        return {
+          id: generatePatientId(row.auth0_sub), databaseId: seat.patient_id,
+          auth0Sub: row.auth0_sub, registeredAt: row.created_at,
+          name: seat.patient_name || row.full_name, age: row.age || "—",
+          gender: row.gender || "Unknown", weight: row.weight_kg ? row.weight_kg + " kg" : null,
+          height: row.height_cm ? row.height_cm + " cm" : null, inQueue: true,
         };
-        return updated;
-      }
+      });
+      if (!signal.aborted) setSnapshot({ seats, patients, queueError: false });
+    } catch {
+      if (!signal.aborted) setSnapshot({ seats: null, patients: [], queueError: true });
+    } finally {
+      clearTimeout(timeout);
+      if (pending.current === controller) pending.current = null;
+    }
+  }, [token]);
 
-      // New patient — prepend to queue
-      return [patientEntry, ...prev];
-    });
-  }, []);
-
-  /**
-   * Clears a patient from the queue after consultation is complete.
-   */
-  const dischargePatient = useCallback((patientId) => {
-    setPatients((prev) => prev.filter((p) => p.id !== patientId));
-  }, []);
-
+  useEffect(() => () => pending.current?.abort(), []);
   return (
-    <OpdContext.Provider
-      value={{
-        patients,
-        setPatients,
-        queueLoading,
-        registerOrUpdatePatientInQueue,
-        dischargePatient,
-        backendUrl: BACKEND_URL,
-      }}
-    >
+    <OpdContext.Provider value={{ patients: [], ...snapshot, queueLoading: !snapshot, fetchSeats }}>
       {children}
     </OpdContext.Provider>
   );
 }
 
 export function useOpd() {
-  const context = useContext(OpdContext);
-  if (!context) {
-    throw new Error("useOpd must be used within an OpdProvider");
-  }
-  return context;
+  return useContext(OpdContext);
 }

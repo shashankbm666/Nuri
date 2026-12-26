@@ -4,6 +4,8 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import pool from "./db.js";
+import { transaction } from "./transaction.js";
+import { CONFIGURED_SEATS, normalizeSeat } from "../src/services/clinicalApi.js";
 
 dotenv.config();
 
@@ -484,15 +486,19 @@ app.get("/api/seats", async (req, res) => {
       SELECT s.id, s.name, s.status, s.patient_id, s.assigned_at,
              p.full_name AS patient_name,
              rj.id AS job_id, rj.status AS job_status
-             ${doctor ? ", rj.priority" : ""}${surveyFields}
+             ${doctor ? ", rj.priority, p.auth0_sub, p.age, p.gender, p.weight_kg, p.height_cm, p.created_at" : ""}${surveyFields}
       FROM seats s
       LEFT JOIN patients p ON s.patient_id = p.id
-      LEFT JOIN robot_jobs rj ON rj.patient_id = s.patient_id AND rj.status != 'complete'
+      LEFT JOIN LATERAL (
+        SELECT * FROM robot_jobs WHERE patient_id = s.patient_id AND destination = s.name
+          AND status != 'complete' ORDER BY created_at DESC, id DESC LIMIT 1
+      ) rj ON true
+      WHERE s.name = ANY($1::text[])
       ORDER BY s.name
-    `);
-    res.json({ data: result.rows });
+    `, [CONFIGURED_SEATS]);
+    res.json({ data: result.rows.map(normalizeSeat) });
   } catch (err) {
-    console.error("[GET /api/seats]", err.message);
+    console.error("[GET /api/seats]", err.code);
     res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -506,115 +512,115 @@ app.post("/api/seats/assign", async (req, res) => {
   const { auth0_sub, priority } = req.body;
   const triageData = await historyReady ? normalizeTriageData(req.body.triage_data) : null;
   if (!auth0_sub) return res.status(400).json({ error: "auth0_sub is required" });
-  if (!priority)  return res.status(400).json({ error: "priority is required" });
+  if (typeof priority !== "string" || !Object.hasOwn(SEAT_PRIORITY, priority)) return res.status(400).json({ error: "priority is required" });
 
   try {
-    // Find patient
-    const patResult = await pool.query(
-      "SELECT id, full_name FROM patients WHERE auth0_sub = $1", [auth0_sub]
-    );
-    if (patResult.rows.length === 0)
-      return res.status(404).json({ error: "Patient not found" });
+    const [status, result] = await transaction(pool, async client => {
+      // Find patient
+      const patResult = await client.query(
+        "SELECT id, full_name FROM patients WHERE auth0_sub = $1 FOR UPDATE", [auth0_sub]
+      );
+      if (patResult.rows.length === 0)
+        return [404, { error: "Patient not found" }];
 
-    const { id: patient_id, full_name: patient_name } = patResult.rows[0];
+      const { id: patient_id, full_name: patient_name } = patResult.rows[0];
 
-    // Check if patient already has a seat assigned
-    const existing = await pool.query(
-      "SELECT * FROM seats WHERE patient_id = $1 AND status = 'occupied'", [patient_id]
-    );
-    if (existing.rows.length > 0) {
-      // Already assigned — return existing seat
-      const seat = existing.rows[0];
-      const job = await pool.query(
-        `SELECT * FROM robot_jobs WHERE patient_id = $1 AND status != 'complete'
+      // Check if patient already has a seat assigned
+      const existing = await client.query(
+        "SELECT * FROM seats WHERE patient_id = $1 AND status = 'occupied' AND name = ANY($2::text[]) FOR UPDATE", [patient_id, CONFIGURED_SEATS]
+      );
+      if (existing.rows.length > 0) {
+        // Already assigned — return existing seat
+        const seat = existing.rows[0];
+        const job = await client.query(
+          `SELECT * FROM robot_jobs WHERE patient_id = $1 AND destination = $2 AND status != 'complete'
+           ORDER BY created_at DESC, id DESC LIMIT 1`,
+          [patient_id, seat.name]
+        );
+        if (job.rows[0] && triageData) {
+          await client.query("UPDATE robot_jobs SET triage_data = $2, priority = $3 WHERE id = $1", [job.rows[0].id, JSON.stringify(triageData), priority]);
+        }
+        return [200, {
+          seat: seat.name,
+          seat_id: seat.id,
+          job_id: job.rows[0]?.id || null,
+          visit_id: job.rows[0]?.id || null,
+          job_status: job.rows[0]?.status || 'waiting_dispatch',
+          already_assigned: true,
+        }];
+      }
+
+      // Dynamic Same-Side Optimization:
+      // Check if there is already an active patient with the exact same severity.
+      // If so, prioritize assigning the SAME side (R or L) so the robot travels less!
+      let preferredOrder = [...(SEAT_PRIORITY[priority] || SEAT_PRIORITY.blue)];
+      const activeSameSeverity = await client.query(
+        `SELECT destination FROM robot_jobs
+         WHERE priority = $1 AND status != 'complete'
          ORDER BY created_at DESC LIMIT 1`,
-        [patient_id]
+        [priority]
       );
-      if (job.rows[0] && triageData) {
-        await pool.query("UPDATE robot_jobs SET triage_data = $2 WHERE id = $1", [job.rows[0].id, JSON.stringify(triageData)]);
+
+      if (activeSameSeverity.rows.length > 0) {
+        const activeDest = activeSameSeverity.rows[0].destination;
+        if (activeDest.startsWith("R")) {
+          // Active same-severity patient is on the R side -> prioritize R seats first
+          preferredOrder = ["R1", "R2", "L1", "L2"];
+        } else if (activeDest.startsWith("L")) {
+          // Active same-severity patient is on the L side -> prioritize L seats first
+          preferredOrder = ["L1", "L2", "R1", "R2"];
+        }
       }
-      return res.json({
-        seat: seat.name,
-        seat_id: seat.id,
-        job_id: job.rows[0]?.id || null,
-        visit_id: job.rows[0]?.id || null,
-        job_status: job.rows[0]?.status || 'waiting_dispatch',
-        already_assigned: true,
-      });
-    }
 
-    // Dynamic Same-Side Optimization:
-    // Check if there is already an active patient with the exact same severity.
-    // If so, prioritize assigning the SAME side (R or L) so the robot travels less!
-    let preferredOrder = [...(SEAT_PRIORITY[priority] || SEAT_PRIORITY.blue)];
-    const activeSameSeverity = await pool.query(
-      `SELECT destination FROM robot_jobs 
-       WHERE priority = $1 AND status != 'complete' 
-       ORDER BY created_at DESC LIMIT 1`,
-      [priority]
-    );
-
-    if (activeSameSeverity.rows.length > 0) {
-      const activeDest = activeSameSeverity.rows[0].destination;
-      if (activeDest.startsWith("R")) {
-        // Active same-severity patient is on the R side -> prioritize R seats first
-        preferredOrder = ["R1", "R2", "L1", "L2"];
-      } else if (activeDest.startsWith("L")) {
-        // Active same-severity patient is on the L side -> prioritize L seats first
-        preferredOrder = ["L1", "L2", "R1", "R2"];
+      // Find first available seat in priority order
+      let assignedSeat = null;
+      for (const seatName of preferredOrder) {
+        const lockRes = await client.query(
+          `SELECT * FROM seats WHERE name = $1 AND patient_id IS NULL
+           AND status IN ('available', 'occupied') FOR UPDATE SKIP LOCKED`,
+          [seatName]
+        );
+        if (lockRes.rows.length > 0) {
+          assignedSeat = lockRes.rows[0];
+          break;
+        }
       }
-    }
 
-    // Find first available seat in priority order
-    await pool.query("BEGIN");
-    let assignedSeat = null;
-    for (const seatName of preferredOrder) {
-      const lockRes = await pool.query(
-        `SELECT * FROM seats WHERE name = $1 AND status = 'available' FOR UPDATE SKIP LOCKED`,
-        [seatName]
+      if (!assignedSeat) {
+        return [409, { error: "no_seats_available", message: "All seats are currently occupied" }];
+      }
+
+      // Mark seat occupied
+      await client.query(
+        `UPDATE seats SET status = 'occupied', patient_id = $1, assigned_at = NOW()
+         WHERE id = $2`,
+        [patient_id, assignedSeat.id]
       );
-      if (lockRes.rows.length > 0) {
-        assignedSeat = lockRes.rows[0];
-        break;
-      }
-    }
 
-    if (!assignedSeat) {
-      await pool.query("ROLLBACK");
-      return res.status(409).json({ error: "no_seats_available", message: "All seats are currently occupied" });
-    }
+      // Create robot job in 'waiting_dispatch' state:
+      // Allows the patient to walk over and sit down comfortably before motors run.
+      const jobRes = triageData ? await client.query(
+        `INSERT INTO robot_jobs (patient_id, patient_name, destination, status, priority, triage_data)
+         VALUES ($1, $2, $3, 'waiting_dispatch', $4, $5) RETURNING id`,
+        [patient_id, patient_name, assignedSeat.name, priority, JSON.stringify(triageData)]
+      ) : await client.query(
+        `INSERT INTO robot_jobs (patient_id, patient_name, destination, status, priority)
+         VALUES ($1, $2, $3, 'waiting_dispatch', $4) RETURNING id`,
+        [patient_id, patient_name, assignedSeat.name, priority]
+      );
 
-    // Mark seat occupied
-    await pool.query(
-      `UPDATE seats SET status = 'occupied', patient_id = $1, assigned_at = NOW()
-       WHERE id = $2`,
-      [patient_id, assignedSeat.id]
-    );
-
-    // Create robot job in 'waiting_dispatch' state:
-    // Allows the patient to walk over and sit down comfortably before motors run.
-    const jobRes = triageData ? await pool.query(
-      `INSERT INTO robot_jobs (patient_id, patient_name, destination, status, priority, triage_data)
-       VALUES ($1, $2, $3, 'waiting_dispatch', $4, $5) RETURNING id`,
-      [patient_id, patient_name, assignedSeat.name, priority, JSON.stringify(triageData)]
-    ) : await pool.query(
-      `INSERT INTO robot_jobs (patient_id, patient_name, destination, status, priority)
-       VALUES ($1, $2, $3, 'waiting_dispatch', $4) RETURNING id`,
-      [patient_id, patient_name, assignedSeat.name, priority]
-    );
-
-    await pool.query("COMMIT");
-    res.status(201).json({
-      seat: assignedSeat.name,
-      seat_id: assignedSeat.id,
-      job_id: jobRes.rows[0].id,
-      visit_id: jobRes.rows[0].id,
-      job_status: 'waiting_dispatch',
-      patient_name,
+      return [201, {
+        seat: assignedSeat.name,
+        seat_id: assignedSeat.id,
+        job_id: jobRes.rows[0].id,
+        visit_id: jobRes.rows[0].id,
+        job_status: 'waiting_dispatch',
+        patient_name,
+      }];
     });
+    res.status(status).json(result);
   } catch (err) {
-    await pool.query("ROLLBACK");
-    console.error("[POST /api/seats/assign]", err.message);
+    console.error("[POST /api/seats/assign]", err.code);
     res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -624,23 +630,24 @@ app.post("/api/seats/assign", async (req, res) => {
 app.patch("/api/seats/:name/release", async (req, res) => {
   const { name } = req.params;
   try {
-    const result = await pool.query(
-      `UPDATE seats SET status = 'available', patient_id = NULL, assigned_at = NULL
-       WHERE name = $1 RETURNING *`,
-      [name.toUpperCase()]
-    );
-    if (result.rows.length === 0)
-      return res.status(404).json({ error: "Seat not found" });
-
-    // Also cancel any pending/in-progress jobs for this seat
-    await pool.query(
-      `DELETE FROM robot_jobs WHERE destination = $1 AND status != 'complete'`,
-      [name.toUpperCase()]
-    );
-
-    res.json({ released: result.rows[0].name, status: "available" });
+    const seat = await transaction(pool, async client => {
+      const current = await client.query("SELECT * FROM seats WHERE name = $1 FOR UPDATE", [name.toUpperCase()]);
+      if (!current.rows.length) return null;
+      const row = current.rows[0];
+      if (req.body?.patient_id != null && row.patient_id !== req.body.patient_id) return false;
+      if (req.body && Object.hasOwn(req.body, "job_id")) {
+        const currentJob = await client.query("SELECT id FROM robot_jobs WHERE destination = $1 AND patient_id = $2 AND status != 'complete' FOR UPDATE", [row.name, row.patient_id]);
+        if ((currentJob.rows[0]?.id ?? null) !== req.body.job_id) return false;
+      }
+      await client.query("DELETE FROM robot_jobs WHERE destination = $1 AND patient_id = $2 AND status != 'complete'", [row.name, row.patient_id]);
+      await client.query("UPDATE seats SET status = 'available', patient_id = NULL, assigned_at = NULL WHERE id = $1", [row.id]);
+      return row.name;
+    });
+    if (seat === false) return res.status(409).json({ error: "Seat assignment changed" });
+    if (!seat) return res.status(404).json({ error: "Seat not found" });
+    res.json({ released: seat, status: "available" });
   } catch (err) {
-    console.error("[PATCH /api/seats/:name/release]", err.message);
+    console.error("[PATCH /api/seats/:name/release]", err.code);
     res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -653,15 +660,16 @@ app.get("/api/seats/current/:patient_id", async (req, res) => {
     const result = await pool.query(
       `SELECT s.name, s.status, s.assigned_at, rj.id AS job_id, rj.status AS job_status
        FROM seats s
-       LEFT JOIN robot_jobs rj ON rj.patient_id = s.patient_id AND rj.status != 'complete'
-       WHERE s.patient_id = $1`,
-      [patient_id]
+       LEFT JOIN robot_jobs rj ON rj.patient_id = s.patient_id AND rj.destination = s.name AND rj.status != 'complete'
+       WHERE s.patient_id = $1 AND s.status = 'occupied' AND s.name = ANY($2::text[])
+       ORDER BY rj.created_at DESC, rj.id DESC LIMIT 1`,
+      [patient_id, CONFIGURED_SEATS]
     );
     if (result.rows.length === 0)
       return res.status(404).json({ error: "No seat assigned for this patient" });
     res.json({ data: result.rows[0] });
   } catch (err) {
-    console.error("[GET /api/seats/current/:patient_id]", err.message);
+    console.error("[GET /api/seats/current/:patient_id]", err.code);
     res.status(500).json({ error: "Internal server error" });
   }
 });

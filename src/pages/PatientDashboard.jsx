@@ -11,9 +11,7 @@ import PatientProfile from "../components/PatientProfile";
 import SymptomSurvey from "../components/SymptomSurvey";
 import PatientOnboardingModal, { generatePatientId } from "../components/PatientOnboardingModal";
 import VisitsAndReports from "../components/VisitsAndReports";
-import { getLatestVitalsForPatient } from "../services/vitalsService";
 import { useAuth } from "../auth/AuthProvider";
-import { useOpd } from "../context/OpdContext";
 import { ChevronRight, Loader2, MapPin, AlertCircle, Bot } from "lucide-react";
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
@@ -26,7 +24,6 @@ function Dashboard({ darkMode, setDarkMode, display }) {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const { registerOrUpdatePatientInQueue } = useOpd();
   const hasFetchedRef = useRef(false);
 
   const cases = useDemoQueue(true);
@@ -76,8 +73,6 @@ function Dashboard({ darkMode, setDarkMode, display }) {
           setPatient(profile);
           setShowOnboarding(false);
 
-          // Sync into doctor queue
-          registerOrUpdatePatientInQueue({ profile, triageRecord: null, vitals: null });
 
           // ── Check for existing seat (persists across refresh) ──────────────
           try {
@@ -246,31 +241,26 @@ function Dashboard({ darkMode, setDarkMode, display }) {
         }),
       });
 
-      if (!res.ok && res.status !== 409) {
-        // 409 = duplicate (shouldn't happen given the GET check above, but safe to ignore)
-        console.warn("[PatientDashboard] POST /api/patients returned:", res.status);
+      const saved = res.status === 409
+        ? await fetch(`${BACKEND_URL}/api/patients/${encodeURIComponent(newProfile.auth0Sub)}`)
+        : res;
+      if (saved.ok) {
+        const { data } = await saved.json();
+        if (data?.id) setPatient(current => current?.auth0Sub === newProfile.auth0Sub
+          ? { ...current, dbId: data.id } : current);
+      } else {
+        console.warn("[PatientDashboard] Profile save failed:", saved.status);
       }
     } catch (err) {
       console.error("[PatientDashboard] Failed to persist profile:", err.message);
     }
 
-    // Register into Doctor OPD queue
-    registerOrUpdatePatientInQueue({
-      profile: newProfile,
-      triageRecord: null,
-      vitals: null,
-    });
 
     setActiveTab("survey");
   };
 
   const handleSurveyComplete = async (record) => {
     setTriageRecord(record);
-    registerOrUpdatePatientInQueue({
-      profile: patient,
-      triageRecord: record,
-      vitals: getLatestVitalsForPatient(patient.patientId),
-    });
 
     // Auto-assign a seat based on computed triage priority
     setSeatLoading(true);
@@ -360,6 +350,36 @@ function Dashboard({ darkMode, setDarkMode, display }) {
   };
 
   const [dbReading, setDbReading] = useState(null);
+
+  // Follow assignment changes made by staff or the robot without reloading the page.
+  useEffect(() => {
+    if (!patient?.dbId || seatLoading || dispatching || cancelling) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer;
+    async function refreshSeat() {
+      try {
+        const response = await fetch(BACKEND_URL + "/api/seats/current/" + patient.dbId, {
+          signal, cache: "no-store",
+        });
+        if (response.status === 404 && !signal.aborted) setSeatInfo(null);
+        if (!response.ok) return;
+        const { data } = await response.json();
+        if (signal.aborted || !data?.name) return;
+        setSeatError(null);
+        setSeatInfo({
+          seat: data.name, already_assigned: true,
+          job_id: data.job_id, job_status: data.job_status || "waiting_dispatch",
+        });
+      } catch {
+        // A network failure does not establish that the seat was released.
+      } finally {
+        if (!signal.aborted) timer = setTimeout(refreshSeat, 10000);
+      }
+    }
+    timer = setTimeout(refreshSeat, 10000);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [patient?.dbId, seatLoading, dispatching, cancelling]);
 
   // Poll database for live vitals readings recorded by ESP32 / Robot
   useEffect(() => {

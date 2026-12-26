@@ -1,6 +1,6 @@
 import { measures, readingValue, summarizeHistory, interpretHistory } from "../services/readingTrends";
 import { useDemoQueue } from "../services/demoQueue";
-import { createReadingLoader, sendRobotCommand } from "../services/clinicalApi";
+import { createReadingLoader, CONFIGURED_SEATS, sendRobotCommand } from "../services/clinicalApi";
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -82,7 +82,6 @@ function PatientAssistant({ patient, readings, loaded }) {
     </div>
   );
 }
-const CONFIGURED_SEATS = ["R2", "R1", "L1", "L2"];
 
 const priorities = {
   red: [5, "Immediate", "bg-rose-600 text-white"],
@@ -142,9 +141,9 @@ export default function DoctorDashboard(props) {
 function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
   const demo = Boolean(cases);
   const navigate = useNavigate();
-  const { patients: allPatients, queueLoading: loading, dischargePatient } = useOpd();
+  const { patients: allPatients, queueLoading: loading, queueError, seats, fetchSeats } = useOpd();
   const queueLoading = !demo && loading;
-  const { logout: doctorLogout, token } = useDoctorAuth();
+  const { logout: doctorLogout } = useDoctorAuth();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedPatientId, setSelectedPatientId] = useState(cases?.[0].id ?? null);
@@ -159,7 +158,6 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
   const [readingResult, setReadingResult] = useState(null);
   const [patientVisitResult, setPatientVisitResult] = useState(null);
   const [unassignedReadings, setUnassignedReadings] = useState([]);
-  const [seats, setSeats] = useState(null);
   const [queueOnline, setQueueOnline] = useState(true);
   const [lastUpdated, setLastUpdated] = useState(null);
 
@@ -241,28 +239,22 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
     }
   }, []);
 
-  const fetchSeats = useCallback(async () => {
+  const releaseSeat = async (seat) => {
+    if (robotBusy) return;
+    setRobotBusy(true);
     try {
-      const res = await fetch(`${BACKEND_URL}/api/seats`, {
-        headers: token ? { Authorization: "Bearer " + token } : {},
+      const res = await fetch(`${BACKEND_URL}/api/seats/${seat.name}/release`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ patient_id: seat.patient_id, job_id: seat.job_id }),
       });
-      if (res.ok) {
-        const json = await res.json();
-        setSeats(Array.isArray(json.data) ? json.data : null);
-      } else {
-        setSeats(null);
-      }
+      if (!res.ok) throw new Error();
+      setRobotMessage("Seat released.");
     } catch {
-      setSeats(null);
-    }
-  }, [token]);
-
-  const releaseSeat = async (seatName) => {
-    try {
-      const res = await fetch(`${BACKEND_URL}/api/seats/${seatName}/release`, { method: "PATCH" });
-      if (res.ok) fetchSeats();
-    } catch (err) {
-      console.error("Failed to release seat", err);
+      setRobotMessage("Seat release failed. Check the current assignment.");
+    } finally {
+      await fetchSeats();
+      setRobotBusy(false);
     }
   };
 
@@ -292,7 +284,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
     if (demo) return;
     fetchUnassignedReadings();
     fetchSeats();
-    const interval = setInterval(() => { fetchUnassignedReadings(); fetchSeats(); }, READING_POLL_INTERVAL);
+    const interval = setInterval(() => { fetchUnassignedReadings(); fetchSeats(true); }, READING_POLL_INTERVAL);
     return () => clearInterval(interval);
   }, [demo, fetchUnassignedReadings, fetchSeats]);
 
@@ -313,7 +305,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
   }, [selectedPatient?.auth0Sub, selectedPatientId, readingRefresh]);
 
   // Effective connection state (allows testing offline state in demo mode)
-  const isEffectiveOnline = queueOnline;
+  const isEffectiveOnline = demo || (queueOnline && !queueError);
 
   const latest = backendReadings[0];
   const readingTime = latest && Number.isFinite(Date.parse(latest.timestamp))
@@ -322,12 +314,12 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
     ? selectedPatient.triage ?? patientVisits.find(v => v.visit_id === selectedPatient.jobId)?.triage_data
     : selectedPatient?.triage ?? latestPatientVisit?.triage_data;
 
-  const handleRobotAction = async (action, seatName) => {
+  const handleRobotAction = async (action, seat) => {
     if (robotBusy) return;
     setRobotBusy(true);
     setRobotMessage("");
     try {
-      await sendRobotCommand(fetch, BACKEND_URL, action, seatName);
+      await sendRobotCommand(fetch, BACKEND_URL, action, seat.name, seat.job_id);
       setRobotMessage(action === "dispatch" ? "Dispatch accepted." : "Recall accepted.");
       await fetchSeats();
     } catch {
@@ -372,7 +364,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
           {!demo && (
           <button
             type="button"
-            onClick={() => setOpsOpen(true)}
+            onClick={() => { setOpsOpen(true); fetchSeats(true); }}
             className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
               darkMode
                 ? "border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
@@ -533,7 +525,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold">{pat.name}</p>
-                          <p className="mt-1 truncate text-xs text-slate-600 dark:text-slate-300">{pat.triage?.chiefComplaint || pat.id}</p>
+                          <p className="mt-1 truncate text-xs text-slate-600 dark:text-slate-300">{pat.seat && pat.seat + " · "}{pat.triage?.chiefComplaint || pat.id}</p>
                         </div>
                         <div className="w-20 sm:w-24 shrink-0 text-right text-xs">
                           <p className="font-semibold">{urgency}</p>
@@ -735,20 +727,21 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
                     >
                       <div className="text-sm font-bold">{name}</div>
                       <div className="text-[11px] mt-0.5">
-                        {!seatDataAvailable ? "Unavailable" : occupied ? seat.patient_name || "Occupied" : "Free"}
+                        {occupied ? seat.patient_name || "Occupied" : seat?.status === "available" ? "Free" : "Unavailable"}
                       </div>
                       {occupied && seat.job_id && (
-                        <button type="button" disabled={robotBusy} onClick={() => handleRobotAction(["pending", "in_progress"].includes(seat.job_status) ? "cancel" : "dispatch", name)} className="block w-full min-h-11 mt-2 text-xs underline disabled:opacity-50">
+                        <button type="button" disabled={robotBusy} onClick={() => handleRobotAction(["pending", "in_progress"].includes(seat.job_status) ? "cancel" : "dispatch", seat)} className="block w-full min-h-11 mt-2 text-xs underline disabled:opacity-50">
                           {["pending", "in_progress"].includes(seat.job_status) ? "Recall robot" : "Dispatch robot"}
                         </button>
                       )}
                       {occupied && (
                         <button
                           type="button"
-                          onClick={() => window.confirm(`Force-release seat ${name}?`) && releaseSeat(name)}
+                          disabled={robotBusy}
+                          onClick={() => window.confirm(`Release seat ${name} and remove its patient from the queue?`) && releaseSeat(seat)}
                           className="mt-1.5 text-[10px] underline cursor-pointer"
                         >
-                          Release seat
+                          Release seat and remove from queue
                         </button>
                       )}
                     </div>
@@ -783,22 +776,6 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
               </div>
             )}
 
-            {/* Quick Discharge if patient selected */}
-            {selectedPatient && (
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    dischargePatient(selectedPatient.id);
-                    setSelectedPatientId(null);
-                    setOpsOpen(false);
-                  }}
-                  className="w-full py-2 rounded-xl border border-rose-300 dark:border-rose-800 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                >
-                  Remove {selectedPatient.name} from queue
-                </button>
-              </div>
-            )}
           </aside>
         </div>
       )}
