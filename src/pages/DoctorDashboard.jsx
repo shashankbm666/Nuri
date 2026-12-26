@@ -17,6 +17,7 @@ import {
   User,
   ChevronDown,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import ThemeToggle from "../components/ThemeToggle";
 import { useOpd } from "../context/OpdContext";
@@ -107,6 +108,98 @@ function elapsed(start, now, active) {
   return active ? "Wait ~" + duration : "Registered " + duration + " ago";
 }
 
+function SurveyAnswers({ survey }) {
+  return (
+    <dl className="mt-3 space-y-2">
+      {Object.entries(flags).map(([key, label]) => (
+        <div className="flex justify-between gap-3" key={key}>
+          <dt>{label}</dt><dd>{survey.redFlags?.[key] === true ? "Yes" : survey.redFlags?.[key] === false ? "No" : "—"}</dd>
+        </div>
+      ))}
+      <div className="flex justify-between gap-3"><dt>Additional symptoms</dt><dd>{survey.additionalSymptoms?.join(", ") || "—"}</dd></div>
+    </dl>
+  );
+}
+
+function SurveyHistory({ patient, refreshSeats }) {
+  const { token } = useDoctorAuth();
+  const [open, setOpen] = useState(false);
+  const [records, setRecords] = useState(null);
+  const [error, setError] = useState("");
+  const [deleting, setDeleting] = useState(null);
+  const url = BACKEND_URL + "/api/doctor/patients/" + patient.databaseId + "/surveys";
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    const load = async () => {
+      setError("");
+      setRecords(null);
+      try {
+        const res = await fetch(url, {
+          headers: { Authorization: "Bearer " + token }, cache: "no-store", signal: controller.signal,
+        });
+        if (!res.ok) throw new Error();
+        const { data } = await res.json();
+        if (!controller.signal.aborted) setRecords(data);
+      } catch {
+        if (!controller.signal.aborted) setError("Could not load surveys. Reopen history to retry.");
+      }
+    };
+    load();
+    return () => controller.abort();
+  }, [open, url, token, patient.triage?.surveyId, patient.jobId]);
+
+  const remove = async (record, date) => {
+    if (!window.confirm(`Permanently delete this survey for ${patient.name}?\n${date}\n${record.answers.chiefComplaint || "Symptom survey"}`)) return;
+    setDeleting(record.id);
+    setError("");
+    try {
+      const res = await fetch(url + "/" + record.id, {
+        method: "DELETE", headers: { Authorization: "Bearer " + token },
+      });
+      if (!res.ok && res.status !== 404) throw new Error();
+      if (res.status === 404) setError("Survey unavailable. Reopen history to refresh.");
+      else setRecords(items => items?.filter(item => item.id !== record.id));
+      await refreshSeats();
+    } catch {
+      setError("Could not verify deletion. Reopen history to check.");
+    } finally {
+      setDeleting(null);
+    }
+  };
+
+  return (
+    <details className="mt-3 border-t border-slate-200 pt-3 text-xs dark:border-slate-700"
+      onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer font-medium text-blue-700 dark:text-blue-300">Survey history</summary>
+      {error && <p role="alert" className="mt-3 text-rose-700 dark:text-rose-300">{error}</p>}
+      {!error && !records?.length && <p className="mt-3">{records ? "No saved surveys." : "Loading surveys…"}</p>}
+      {records?.map(record => {
+        const date = (record.legacy ? "Visit · " : "") + new Date(record.submitted_at).toLocaleString();
+        const survey = record.answers;
+        return (
+          <div key={record.id} className="flex items-start gap-3 border-b border-slate-100 py-3 last:border-0 dark:border-slate-800">
+            <details className="group/history min-w-0 flex-1">
+              <summary className="cursor-pointer text-slate-600 dark:text-slate-300">
+                <time dateTime={record.submitted_at}>{date}</time>
+                <span className="mt-1 block truncate text-sm font-medium text-slate-900 dark:text-white group-open/history:whitespace-pre-wrap group-open/history:[overflow-wrap:anywhere]">{survey.chiefComplaint || "Symptom survey"}</span>
+              </summary>
+              {survey.severityRating && <p className="mt-2">Reported severity {survey.severityRating}/5</p>}
+              <SurveyAnswers survey={survey} />
+            </details>
+            <button type="button" aria-label={"Delete survey " + date} disabled={deleting !== null}
+              className="flex items-center gap-1 rounded-lg p-2 text-rose-700 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-300 dark:hover:bg-rose-950"
+              onClick={() => remove(record, date)}>
+              <Trash2 size={14} />{deleting === record.id ? "Deleting…" : "Delete"}
+            </button>
+          </div>
+        );
+      })}
+    </details>
+  );
+}
+
 function SurveySummary({ survey }) {
   if (!survey) return (
     <p className="mt-4 border-t border-slate-200 pt-4 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
@@ -123,15 +216,8 @@ function SurveySummary({ survey }) {
       {warnings.length > 0 && <p className="mt-1 text-rose-700 dark:text-rose-300 font-medium">{warnings.map(([, label]) => label).join(" · ")}</p>}
       <details className="mt-2 text-xs">
         <summary className="cursor-pointer font-medium text-blue-700 dark:text-blue-300">Full survey</summary>
-        <dl className="mt-3 space-y-2">
-          {Object.entries(flags).map(([key, label]) => (
-            <div className="flex justify-between gap-3" key={key}>
-              <dt>{label}</dt><dd>{survey.redFlags?.[key] === true ? "Yes" : survey.redFlags?.[key] === false ? "No" : "—"}</dd>
-            </div>
-          ))}
-          <div className="flex justify-between gap-3"><dt>Additional symptoms</dt><dd>{survey.additionalSymptoms?.join(", ") || "—"}</dd></div>
-          {survey.submittedAt && <div className="flex justify-between gap-3"><dt>Submitted</dt><dd>{new Date(survey.submittedAt).toLocaleString()}</dd></div>}
-        </dl>
+        <SurveyAnswers survey={survey} />
+        {survey.submittedAt && <p className="mt-3">Submitted {new Date(survey.submittedAt).toLocaleString()}</p>}
       </details>
     </div>
   );
@@ -160,7 +246,6 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
   const [robotMessage, setRobotMessage] = useState("");
   // Backend polling & connection state
   const [readingResult, setReadingResult] = useState(null);
-  const [patientVisitResult, setPatientVisitResult] = useState(null);
   const [unassignedReadings, setUnassignedReadings] = useState([]);
   const [queueOnline, setQueueOnline] = useState(true);
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -203,28 +288,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
     ? sortedQueue.find((p) => p.id === selectedPatientId) || null
     : null;
 
-  useEffect(() => {
-    let active = true;
-    const auth0Sub = selectedPatient?.auth0Sub;
-    setPatientVisitResult(null);
-    if (!auth0Sub) return undefined;
-    const controller = new AbortController();
-    const load = async () => {
-      try {
-        const response = await fetch(`${BACKEND_URL}/api/patients/${encodeURIComponent(auth0Sub)}/visits`, { signal: controller.signal });
-        if (!response.ok) return;
-        const json = await response.json();
-        if (active) setPatientVisitResult({ auth0Sub, visits: Array.isArray(json.data) ? json.data : [] });
-      } catch {
-        // The existing patient and reading panels remain available if history is offline.
-      }
-    };
-    load();
-    return () => { active = false; controller.abort(); };
-  }, [selectedPatient?.auth0Sub, selectedPatient?.jobId]);
-
   const backendReadings = demo ? selectedPatient?.demoReadings ?? [] : readingResult && readingResult.auth0Sub === selectedPatient?.auth0Sub ? readingResult.data : [];
-  const patientVisits = selectedPatient?.auth0Sub && patientVisitResult?.auth0Sub === selectedPatient.auth0Sub ? patientVisitResult.visits : [];
 
   const fetchUnassignedReadings = useCallback(async () => {
     try {
@@ -318,9 +382,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
   const previous = backendReadings.filter(reading => reading !== latest);
   const readingTime = latest && Number.isFinite(Date.parse(latest.timestamp))
     ? new Date(latest.timestamp).toLocaleString() : null;
-  const survey = selectedPatient?.jobId != null
-    ? selectedPatient.triage ?? patientVisits.find(v => v.visit_id === selectedPatient.jobId)?.triage_data
-    : selectedPatient?.triage;
+  const survey = selectedPatient?.triage;
 
   const handleRobotAction = async (action, seat) => {
     if (robotBusy) return;
@@ -587,6 +649,9 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
                   </div>
                 </div>
                 <SurveySummary key={selectedPatient.jobId ?? selectedPatient.id} survey={survey} />
+                {!demo && selectedPatient.databaseId != null && (
+                  <SurveyHistory key={selectedPatient.databaseId} patient={selectedPatient} refreshSeats={fetchSeats} />
+                )}
               </div>
 
               <div className="rounded-2xl p-5 border space-y-4 bg-white border-[#E2E8F0] dark:bg-[#182231] dark:border-[#253247]">

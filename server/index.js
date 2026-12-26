@@ -53,6 +53,46 @@ const surveySchema = pool.query(`
 });
 const historyReady = surveySchema.then(({ surveys, linked }) => surveys && linked);
 
+// Keep submissions independent of seat releases and repeat surveys on the same job.
+const surveysReady = surveySchema.then(async ({ surveys }) => {
+  if (!surveys) return false;
+  await transaction(pool, async client => {
+    await client.query(`CREATE TABLE IF NOT EXISTS patient_surveys (
+      id SERIAL PRIMARY KEY,
+      patient_id INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+      job_id INTEGER REFERENCES robot_jobs(id) ON DELETE SET NULL,
+      submitted_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+      answers JSONB NOT NULL,
+      legacy BOOLEAN NOT NULL DEFAULT false
+    )`);
+    await client.query("ALTER TABLE patient_surveys ENABLE ROW LEVEL SECURITY");
+    await client.query("CREATE INDEX IF NOT EXISTS survey_patient_time ON patient_surveys(patient_id, submitted_at DESC, id DESC)");
+    await client.query("CREATE UNIQUE INDEX IF NOT EXISTS survey_legacy_job ON patient_surveys(job_id) WHERE legacy");
+    // Old jobs only have the visit time. Never label it as the submission time.
+    await client.query(`INSERT INTO patient_surveys(patient_id, job_id, submitted_at, answers, legacy)
+      SELECT patient_id, id, created_at, triage_data, true FROM robot_jobs j
+      WHERE patient_id IS NOT NULL AND jsonb_typeof(triage_data) = 'object'
+        AND NOT (triage_data ? 'surveyId')
+        AND NOT EXISTS (SELECT 1 FROM patient_surveys s WHERE s.job_id = j.id AND s.legacy)
+      ON CONFLICT DO NOTHING`);
+  });
+  return true;
+}).catch(err => {
+  console.error("Survey history unavailable", err.code);
+  return false;
+});
+
+async function saveSurvey(client, patientId, jobId, answers, priority) {
+  if (!answers) return;
+  const { rows: [record] } = await client.query(
+    `INSERT INTO patient_surveys(patient_id, job_id, answers) VALUES ($1, $2, $3)
+     RETURNING id, submitted_at`, [patientId, jobId, answers]);
+  if (jobId == null) return;
+  const current = { ...answers, surveyId: record.id, submittedAt: record.submitted_at };
+  await client.query("UPDATE robot_jobs SET triage_data = $2, priority = $3 WHERE id = $1 AND patient_id = $4",
+    [jobId, JSON.stringify(current), priority, patientId]);
+}
+
 async function saveRobotReading(job, hr, sp, tp) {
   if (await historyReady) {
     return pool.query(
@@ -430,6 +470,51 @@ app.get("/api/patients/:sub/readings", async (req, res) => {
   }
 });
 
+const surveyPath = "/api/doctor/patients/:patientId/surveys";
+app.use(surveyPath, async (req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  if (!verifyDoctorToken(req)) return res.sendStatus(401);
+  if (!/^[1-9]\d*$/.test(req.params.patientId)) return res.sendStatus(400);
+  if (!await surveysReady) return res.sendStatus(503);
+  next();
+});
+
+app.get(surveyPath, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, submitted_at, answers, legacy FROM patient_surveys
+       WHERE patient_id = $1 ORDER BY submitted_at DESC, id DESC`, [req.params.patientId]);
+    res.json({ data: result.rows });
+  } catch (err) {
+    console.error("Survey history lookup failed", err.code);
+    res.sendStatus(500);
+  }
+});
+
+app.delete(surveyPath + "/:surveyId", async (req, res) => {
+  const { patientId, surveyId } = req.params;
+  if (!/^[1-9]\d*$/.test(surveyId)) return res.sendStatus(400);
+  try {
+    const deleted = await transaction(pool, async client => {
+      await client.query("SELECT id FROM patients WHERE id = $1 FOR UPDATE", [patientId]);
+      const { rows: [record] } = await client.query(
+        "DELETE FROM patient_surveys WHERE patient_id = $1 AND id = $2 RETURNING job_id, legacy",
+        [patientId, surveyId]);
+      if (!record) return false;
+      // Only clear the visit copy if this exact submission is still current.
+      await client.query(`UPDATE robot_jobs SET triage_data = NULL
+        WHERE patient_id = $1 AND id = $2 AND (triage_data->>'surveyId' = $3
+          OR ($4::boolean AND NOT (triage_data ? 'surveyId')))`,
+        [patientId, record.job_id, surveyId, record.legacy]);
+      return true;
+    });
+    res.sendStatus(deleted ? 204 : 404);
+  } catch (err) {
+    console.error("Survey deletion failed", err.code);
+    res.sendStatus(500);
+  }
+});
+
 // Visit history is based on persisted robot jobs; older readings remain visible
 // as readings without visit metadata until they can be linked to a visit.
 app.get("/api/patients/:sub/visits", async (req, res) => {
@@ -521,7 +606,7 @@ app.get("/api/seats", async (req, res) => {
 app.post("/api/seats/assign", async (req, res) => {
   const { auth0_sub, priority } = req.body;
   const triageData = normalizeTriageData(req.body.triage_data);
-  if (triageData && !(await surveySchema).surveys) {
+  if (triageData && !await surveysReady) {
     return res.status(503).json({ error: "Survey storage unavailable. Please contact the front desk." });
   }
   if (!auth0_sub) return res.status(400).json({ error: "auth0_sub is required" });
@@ -550,9 +635,7 @@ app.post("/api/seats/assign", async (req, res) => {
            ORDER BY created_at DESC, id DESC LIMIT 1`,
           [patient_id, seat.name]
         );
-        if (job.rows[0] && triageData) {
-          await client.query("UPDATE robot_jobs SET triage_data = $2, priority = $3 WHERE id = $1", [job.rows[0].id, JSON.stringify(triageData), priority]);
-        }
+        await saveSurvey(client, patient_id, job.rows[0]?.id ?? null, triageData, priority);
         return [200, {
           seat: seat.name,
           seat_id: seat.id,
@@ -600,6 +683,7 @@ app.post("/api/seats/assign", async (req, res) => {
       }
 
       if (!assignedSeat) {
+        await saveSurvey(client, patient_id, null, triageData, priority);
         return [409, { error: "no_seats_available", message: "All seats are currently occupied" }];
       }
 
@@ -612,15 +696,12 @@ app.post("/api/seats/assign", async (req, res) => {
 
       // Create robot job in 'waiting_dispatch' state:
       // Allows the patient to walk over and sit down comfortably before motors run.
-      const jobRes = triageData ? await client.query(
-        `INSERT INTO robot_jobs (patient_id, patient_name, destination, status, priority, triage_data)
-         VALUES ($1, $2, $3, 'waiting_dispatch', $4, $5) RETURNING id`,
-        [patient_id, patient_name, assignedSeat.name, priority, JSON.stringify(triageData)]
-      ) : await client.query(
+      const jobRes = await client.query(
         `INSERT INTO robot_jobs (patient_id, patient_name, destination, status, priority)
          VALUES ($1, $2, $3, 'waiting_dispatch', $4) RETURNING id`,
         [patient_id, patient_name, assignedSeat.name, priority]
       );
+      await saveSurvey(client, patient_id, jobRes.rows[0].id, triageData, priority);
 
       return [201, {
         seat: assignedSeat.name,
