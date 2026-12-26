@@ -16,13 +16,22 @@ test("all demo scenarios have five dated readings and distinct interpretations",
 
 test("random doctor readings preserve their patterns without exceeding 100% oxygen", () => {
   let queue = buildDemoQueue();
-  const original = new Map(queue.map(p => [p.name, summarizeHistory(p.demoReadings).map(l => l.delta)]));
+  const original = new Map(queue.map(p => [p.id, summarizeHistory(p.demoReadings).map(l => l.delta)]));
   for (let i = 0; i < 100; i++) {
     const next = randomDemoQueue(queue);
+    assert.equal(new Set(next.map(p => p.name)).size, next.length);
     for (const [index, patient] of next.entries()) {
-      assert.notEqual(patient.demoReadings[0].heart_rate, queue[index].demoReadings[0].heart_rate);
+      const { demoReadings, name, ...identity } = patient;
+      const { demoReadings: before, ...priorIdentity } = queue[index];
+      assert.ok(!queue.some(p => p.name === name));
+      assert.deepEqual({ ...identity, name: priorIdentity.name }, priorIdentity);
+      demoReadings.forEach((row, j) => {
+        for (const key of ["heart_rate", "spo2", "temperature"]) {
+          assert.notEqual(row[key], before[j][key]);
+        }
+      });
       assert.ok(patient.demoReadings.every(row => row.spo2 <= 100));
-      assert.deepEqual(summarizeHistory(patient.demoReadings).map(l => l.delta), original.get(patient.name));
+      assert.deepEqual(summarizeHistory(patient.demoReadings).map(l => l.delta), original.get(patient.id));
     }
     queue = next;
   }

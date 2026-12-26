@@ -6,13 +6,9 @@ import { useNavigate } from "react-router-dom";
 import {
   Stethoscope,
   Users,
-  Heart,
-  Activity,
-  Thermometer,
   ArrowLeft,
   Search,
   X,
-  AlertTriangle,
   Inbox,
   UserCheck,
   MapPin,
@@ -23,7 +19,6 @@ import {
   Sparkles,
 } from "lucide-react";
 import ThemeToggle from "../components/ThemeToggle";
-import PatientTriageDetailCard from "../components/PatientTriageDetailCard";
 import { useOpd } from "../context/OpdContext";
 import { useDoctorAuth } from "../auth/DoctorAuthContext";
 
@@ -31,7 +26,7 @@ const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
 const READING_POLL_INTERVAL = 10000;
 
 function PatientAssistant({ patient, readings, loaded }) {
-  const [open, setOpen] = useState(Boolean(patient.demoReadings));
+  const [open, setOpen] = useState(false);
   const trigger = React.useRef(null);
   useEffect(() => {
     if (!open) return;
@@ -89,20 +84,55 @@ function PatientAssistant({ patient, readings, loaded }) {
 }
 const CONFIGURED_SEATS = ["R2", "R1", "L1", "L2"];
 
-const PRIORITY_WEIGHTS = { red: 5, orange: 4, yellow: 3, green: 2, blue: 1 };
-const PRIORITY_MARKER = {
-  red: { label: "RED · Immediate", dot: "bg-rose-600", pill: "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800" },
-  orange: { label: "ORANGE · Very Urgent", dot: "bg-amber-500", pill: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800" },
-  yellow: { label: "YELLOW · Urgent", dot: "bg-yellow-500", pill: "bg-yellow-50 text-yellow-800 border-yellow-200 dark:bg-yellow-950/50 dark:text-yellow-300 dark:border-yellow-800" },
-  green: { label: "GREEN · Standard", dot: "bg-emerald-600", pill: "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800" },
-  blue: { label: "BLUE · Non-urgent", dot: "bg-slate-500", pill: "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700" },
+const priorities = {
+  red: [5, "Immediate", "bg-rose-600 text-white"],
+  orange: [4, "Very urgent", "bg-orange-400 text-slate-950"],
+  yellow: [3, "Urgent", "bg-yellow-400 text-slate-950"],
+  green: [2, "Standard", "bg-emerald-700 text-white"],
+  blue: [1, "Non-urgent", "bg-blue-700 text-white"],
 };
-const STATUS_BADGE = {
-  "Waiting for vitals": "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
-  "Ready to see": "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
-  "In consultation": "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300",
-  "Complete": "bg-slate-200 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300",
+const unclassified = [0, "Unclassified", "bg-slate-500 text-white"];
+const flags = {
+  difficultyBreathing: "Severe difficulty breathing",
+  severePain: "Severe pain",
+  suddenOnset: "Sudden onset",
+  faintingOrSyncope: "Fainting or near-fainting",
 };
+
+function elapsed(start, now, active) {
+  const minutes = Math.floor((now - Date.parse(start)) / 60000);
+  if (!Number.isFinite(minutes) || minutes < 0) return "";
+  const duration = minutes < 1 ? "<1 min" : minutes < 60 ? minutes + " min"
+    : minutes < 1440 ? Math.floor(minutes / 60) + "h " + minutes % 60 + "m"
+    : Math.floor(minutes / 1440) + "d";
+  return active ? "Wait ~" + duration : "Registered " + duration + " ago";
+}
+
+function SurveySummary({ survey }) {
+  if (!survey) return null;
+  const warnings = Object.entries(flags).filter(([key]) => survey.redFlags?.[key] === true);
+  return (
+    <div className="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700 text-sm">
+      <div className="flex flex-wrap gap-x-3 items-baseline">
+        <strong>{survey.chiefComplaint || "Symptom survey"}</strong>
+        {survey.severityRating && <span className="text-xs">Reported severity {survey.severityRating}/5</span>}
+      </div>
+      {warnings.length > 0 && <p className="mt-1 text-rose-700 dark:text-rose-300 font-medium">{warnings.map(([, label]) => label).join(" · ")}</p>}
+      <details className="mt-2 text-xs">
+        <summary className="cursor-pointer font-medium text-blue-700 dark:text-blue-300">Full survey</summary>
+        <dl className="mt-3 space-y-2">
+          {Object.entries(flags).map(([key, label]) => (
+            <div className="flex justify-between gap-3" key={key}>
+              <dt>{label}</dt><dd>{survey.redFlags?.[key] === true ? "Yes" : survey.redFlags?.[key] === false ? "No" : "—"}</dd>
+            </div>
+          ))}
+          <div className="flex justify-between gap-3"><dt>Additional symptoms</dt><dd>{survey.additionalSymptoms?.join(", ") || "—"}</dd></div>
+          {survey.submittedAt && <div className="flex justify-between gap-3"><dt>Submitted</dt><dd>{new Date(survey.submittedAt).toLocaleString()}</dd></div>}
+        </dl>
+      </details>
+    </div>
+  );
+}
 
 export default function DoctorDashboard(props) {
   const cases = useDemoQueue();
@@ -114,7 +144,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
   const navigate = useNavigate();
   const { patients: allPatients, queueLoading: loading, dischargePatient } = useOpd();
   const queueLoading = !demo && loading;
-  const { logout: doctorLogout } = useDoctorAuth();
+  const { logout: doctorLogout, token } = useDoctorAuth();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedPatientId, setSelectedPatientId] = useState(cases?.[0].id ?? null);
@@ -138,17 +168,24 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
     navigate("/");
   };
 
-  const normalizedVisits = cases ?? allPatients.map((p) => ({ ...p, visitStatus: "Status unavailable", priorityConfirmed: false }));
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
 
-  // The legacy API does not identify visits; do not infer that patients arrived today.
-  const todaysQueue = normalizedVisits.filter((p) => p.inQueue);
-  const sortedQueue = [...todaysQueue].sort((a, b) => {
-    const weightDiff =
-      (PRIORITY_WEIGHTS[b.triage?.computedPriority || "blue"] || 1) -
-      (PRIORITY_WEIGHTS[a.triage?.computedPriority || "blue"] || 1);
-    if (weightDiff !== 0) return weightDiff;
-    return (b.timeWaitingMinutes ?? -1) - (a.timeWaitingMinutes ?? -1);
-  });
+  const sortedQueue = (cases ?? allPatients).filter(p => p.inQueue).map(p => {
+    const seat = p.databaseId != null && seats?.find(s => s.patient_id === p.databaseId && s.status === "occupied");
+    const start = seat?.assigned_at || p.registeredAt;
+    const triage = seat?.triage_data ?? p.triage;
+    return {
+      ...p, triage, seat: seat?.name ?? p.seat, jobId: seat?.job_id,
+      marker: priorities[seat?.priority ?? triage?.computedPriority] ?? unclassified,
+      started: Date.parse(start) || Infinity,
+      elapsed: elapsed(start, now, demo || !!seat?.assigned_at),
+    };
+  }).sort((a, b) => b.marker[0] - a.marker[0] || a.started - b.started)
+    .map((p, i) => ({ ...p, rank: i + 1 }));
 
   // Compact search inside queue
   const visibleQueue = searchQuery.trim()
@@ -161,7 +198,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
     : sortedQueue;
 
   const selectedPatient = selectedPatientId
-    ? normalizedVisits.find((p) => p.id === selectedPatientId) || null
+    ? sortedQueue.find((p) => p.id === selectedPatientId) || null
     : null;
 
   useEffect(() => {
@@ -206,7 +243,9 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
 
   const fetchSeats = useCallback(async () => {
     try {
-      const res = await fetch(`${BACKEND_URL}/api/seats`);
+      const res = await fetch(`${BACKEND_URL}/api/seats`, {
+        headers: token ? { Authorization: "Bearer " + token } : {},
+      });
       if (res.ok) {
         const json = await res.json();
         setSeats(Array.isArray(json.data) ? json.data : null);
@@ -216,7 +255,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
     } catch {
       setSeats(null);
     }
-  }, []);
+  }, [token]);
 
   const releaseSeat = async (seatName) => {
     try {
@@ -276,38 +315,13 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
   // Effective connection state (allows testing offline state in demo mode)
   const isEffectiveOnline = queueOnline;
 
-  // Build normalized reading slots for the selected patient (never show missing as 0)
-  const resolveVitals = () => {
-    if (!selectedPatient) return null;
+  const latest = backendReadings[0];
+  const readingTime = latest && Number.isFinite(Date.parse(latest.timestamp))
+    ? new Date(latest.timestamp).toLocaleString() : null;
+  const survey = selectedPatient?.jobId != null
+    ? selectedPatient.triage ?? patientVisits.find(v => v.visit_id === selectedPatient.jobId)?.triage_data
+    : selectedPatient?.triage ?? latestPatientVisit?.triage_data;
 
-    const latest = backendReadings[0];
-    if (latest) {
-      const takenAt = latest.timestamp && Number.isFinite(Date.parse(latest.timestamp))
-        ? new Date(latest.timestamp).toLocaleString() : null;
-      const source = demo ? "Simulated" : latest.source === "nuri_robot" ? "Measured by Nuri" : "Recorded reading";
-      const measurement = (key, unit) => {
-        const value = readingValue(latest[key], key);
-        return value === null
-          ? { value, unit, state: "not_measured", source: "Not recorded", takenAt: null }
-          : { value, unit, state: "measured", source, takenAt };
-      };
-      return {
-        hr: measurement("heart_rate", "bpm"),
-        spo2: measurement("spo2", "%"),
-        temp: measurement("temperature", "°C"),
-        bp: { value: null, unit: "mmHg", state: "not_measured", source: "Manual entry only", takenAt: null },
-      };
-    }
-
-    return {
-      hr: { value: null, unit: "bpm", state: "not_measured", source: "Not recorded", takenAt: null },
-      spo2: { value: null, unit: "%", state: "not_measured", source: "Not recorded", takenAt: null },
-      temp: { value: null, unit: "°C", state: "not_measured", source: "Not recorded", takenAt: null },
-      bp: { value: null, unit: "mmHg", state: "not_measured", source: "Manual entry only", takenAt: null },
-    };
-  };
-
-  const vitals = resolveVitals();
   const handleRobotAction = async (action, seatName) => {
     if (robotBusy) return;
     setRobotBusy(true);
@@ -349,7 +363,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
               </h1>
             </div>
             <p className="text-xs text-[#465569] dark:text-[#AAB7C8]">
-              {demo ? "Demo mode · Synthetic data only" : "Registered patients & recorded vitals"}
+              {demo ? "Demo mode · Synthetic data only" : "Survey priorities · Unconfirmed"}
             </p>
           </div>
         </div>
@@ -378,7 +392,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
               onClick={() => {
                 setAccountMenuOpen((v) => !v);
               }}
-              aria-expanded={accountMenuOpen}
+              aria-label="Account" aria-expanded={accountMenuOpen}
               className={`relative px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                 darkMode
                   ? "border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
@@ -451,6 +465,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search patients by name, ID, or symptom"
                 aria-label="Search patients"
+                data-queue-search=""
                 className={`w-full pl-9 pr-8 py-2 text-xs rounded-xl border outline-none transition-colors ${
                   darkMode
                     ? "bg-slate-800 border-slate-700 text-slate-100 placeholder-slate-400 focus:border-blue-500"
@@ -498,50 +513,32 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
               <div className="handoff space-y-2.5">
                 {visibleQueue.map((pat) => {
                   const isSelected = selectedPatient?.id === pat.id;
-                  const priority = (pat.triage?.computedPriority || "blue").toUpperCase();
+                  const [, urgency, band] = pat.marker;
                   return (
                     <button
                       key={pat.id}
                       type="button"
+                      aria-pressed={isSelected}
                       onClick={() => setSelectedPatientId(pat.id)}
-                      className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                      className={`relative w-full text-left py-3 px-3 rounded-xl border transition-colors cursor-pointer ${
                         isSelected
                           ? "bg-[#1854CF]/8 dark:bg-[#8AB4FF]/12 border-[#1854CF] dark:border-[#8AB4FF]"
                           : "bg-[#F5F7FA] dark:bg-[#101722]/60 border-[#E2E8F0] dark:border-[#253247] hover:bg-slate-100/80 dark:hover:bg-[#101722]"
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-sm text-slate-900 dark:text-white truncate">
-                              {pat.name}
-                            </span>
-                            <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400 shrink-0">
-                              {pat.id}
-                            </span>
-                          </div>
-                          <p className="text-xs text-slate-700 dark:text-slate-300 truncate mt-0.5">
-                            {pat.triage?.chiefComplaint || "No complaint recorded"}
-                          </p>
+                      <div className="flex items-baseline gap-1.5 sm:gap-2">
+                        <span className={`-mt-3 self-start min-w-6 shrink-0 px-1 pt-3 pb-3 text-center text-sm font-bold tabular-nums ${band}`}
+                          style={{ clipPath: "polygon(0 0, 100% 0, 100% 82%, 50% 100%, 0 82%)" }}>
+                          <span className="sr-only">Queue position </span>{pat.rank}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold">{pat.name}</p>
+                          <p className="mt-1 truncate text-xs text-slate-600 dark:text-slate-300">{pat.triage?.chiefComplaint || pat.id}</p>
                         </div>
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
-                          STATUS_BADGE[pat.visitStatus] || STATUS_BADGE["Waiting for vitals"]
-                        }`}>
-                          {pat.visitStatus}
-                        </span>
-                      </div>
-
-                      <div className="mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between gap-2 text-[11px]">
-                        <span className="text-slate-600 dark:text-slate-400">
-                          {pat.timeWaiting ? (
-                            <>Waiting: <strong className="text-slate-800 dark:text-slate-200">{pat.timeWaiting}</strong></>
-                          ) : (
-                            "Wait time unavailable"
-                          )}
-                        </span>
-                        <span className="text-slate-700 dark:text-slate-300 truncate">
-                          {priority} • {pat.priorityConfirmed ? "Staff confirmed" : "Survey flag (unconfirmed)"}
-                        </span>
+                        <div className="w-20 sm:w-24 shrink-0 text-right text-xs">
+                          <p className="font-semibold">{urgency}</p>
+                          {pat.elapsed && <p className="mt-1 tabular-nums text-slate-600 dark:text-slate-300">{pat.elapsed}</p>}
+                        </div>
                       </div>
                     </button>
                   );
@@ -574,139 +571,46 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                      {selectedPatient.gender} • {selectedPatient.age} yrs • {selectedPatient.visitStatus}
-                    </p>
+                    <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3">
+                      {[
+                        ["Age", selectedPatient.age !== "—" && selectedPatient.age ? selectedPatient.age + " yrs" : null],
+                        ["Gender", selectedPatient.gender !== "Unknown" && selectedPatient.gender],
+                        ["Height", selectedPatient.height],
+                        ["Weight", selectedPatient.weight],
+                      ].map(([label, value]) => value ? (
+                        <div key={label}>
+                          <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
+                          <dd className="mt-1 text-sm font-semibold">{String(value).replace(/\.00(?= )/, "")}</dd>
+                        </div>
+                      ) : null)}
+                    </dl>
                   </div>
-
                 </div>
-
-                {/* Priority Marker & Review (separate from status and Start consultation) */}
-                {(() => {
-                  const priorityKey = selectedPatient.triage?.computedPriority || "blue";
-                  const marker = PRIORITY_MARKER[priorityKey] || PRIORITY_MARKER.blue;
-                  return (
-                    <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-slate-800 space-y-2.5 text-xs">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border text-[11px] font-semibold ${marker.pill}`}>
-                          <span className={`w-2 h-2 rounded-full ${marker.dot}`} aria-hidden="true" />
-                          Priority: {marker.label}
-                        </span>
-                        <span className="text-slate-600 dark:text-slate-400">
-                          {selectedPatient.priorityReason || selectedPatient.triage?.chiefComplaint || "Reported symptoms"}
-                        </span>
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                          selectedPatient.priorityConfirmed
-                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                            : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                        }`}>
-                          {selectedPatient.priorityConfirmed ? "Staff confirmed" : "Survey flag (unconfirmed)"}
-                        </span>
-                      </div>
-
-                    </div>
-                  );
-                })()}
+                <SurveySummary key={selectedPatient.id} survey={survey} />
               </div>
 
-              {/* Reported Symptoms (priority shown once in header above) */}
-              <PatientTriageDetailCard surveyData={selectedPatient.triage} darkMode={darkMode} hidePriority />
-
-              {latestPatientVisit && (
-                <section className={`rounded-2xl p-4 border ${
-                  darkMode ? "bg-[#182231] border-[#253247]" : "bg-white border-[#E2E8F0] shadow-2xs"
-                }`} aria-labelledby="patient-summary-heading">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 id="patient-summary-heading" className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">Patient visit summary</h3>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">{new Date(latestPatientVisit.occurred_at).toLocaleString()}</span>
-                  </div>
-                  <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">Reported concern: {latestPatientVisit.triage_data?.chiefComplaint || "Concern not recorded"}</p>
-                  {latestPatientVisit.triage_data?.additionalSymptoms?.length > 0 && <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Additional symptoms: {latestPatientVisit.triage_data.additionalSymptoms.join(", ")}</p>}
-                  {latestPatientVisit.reading_id ? (
-                    <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">Latest readings for this visit: HR {latestPatientVisit.heart_rate ?? "—"} bpm · SpO₂ {latestPatientVisit.spo2 ?? "—"}% · Temp {latestPatientVisit.temperature ?? "—"} °C</p>
-                  ) : <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">No vitals report is linked to this visit yet.</p>}
-                  <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">Recorded information only; use clinical judgment.</p>
-                </section>
-              )}
-
-              {/* This visit's vitals + Previous readings link */}
-              <div className={`rounded-2xl p-5 border space-y-4 ${
-                darkMode ? "bg-[#182231] border-[#253247]" : "bg-white border-[#E2E8F0] shadow-2xs"
-              }`}>
+              <div className="rounded-2xl p-5 border space-y-4 bg-white border-[#E2E8F0] dark:bg-[#182231] dark:border-[#253247]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">Latest patient reading</h3>
-                    <button
-                      type="button"
-                      onClick={() => setShowPreviousReadings((v) => !v)}
-                      className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                    >
-                      {showPreviousReadings ? "Hide previous readings" : "Previous readings"}
-                    </button>
-                  </div>
+                  <h3 className="text-sm font-semibold">Latest vitals</h3>
+                  {backendReadings.length > 1 && <button type="button" aria-expanded={showPreviousReadings}
+                    onClick={() => setShowPreviousReadings(v => !v)}
+                    className="text-xs font-semibold text-blue-700 dark:text-blue-300 hover:underline cursor-pointer">
+                    {showPreviousReadings ? "Hide previous readings" : "Previous readings"}
+                  </button>}
                 </div>
-
-                {selectedPatient.scanIssue && (
-                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                    <span>{selectedPatient.scanIssue}</span>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                  {[
-                    { key: "hr", label: "Heart Rate", icon: Heart, color: "text-rose-500" },
-                    { key: "spo2", label: "Oxygen saturation (SpO₂)", icon: Activity, color: "text-sky-500" },
-                    { key: "temp", label: "Temperature", icon: Thermometer, color: "text-amber-500" },
-                    { key: "bp", label: "Blood Pressure", icon: Activity, color: "text-indigo-500" },
-                  ].map(({ key, label, icon: Icon, color }) => {
-                    const item = vitals[key] || { value: null, unit: "mmHg", state: "not_measured", source: "Manual entry only", takenAt: null };
-                    const isFailed = item.state === "failed";
-                    const isPrev = item.state === "previous_visit";
-                    const isMissing = item.state === "not_measured";
-                    return (
-                      <div
-                        key={key}
-                        className={`rounded-xl p-4 border ${
-                          isFailed
-                            ? "border-rose-200 dark:border-rose-800/60 bg-rose-50/40 dark:bg-rose-950/20"
-                            : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{label}</span>
-                          <Icon className={`w-4 h-4 ${color}`} />
-                        </div>
-
-                        {item.value !== null && item.value !== undefined ? (
-                          <div className="flex items-baseline gap-1.5">
-                            <span className="text-2xl font-bold text-slate-900 dark:text-white">
-                              {item.value}
-                            </span>
-                            <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                              {item.unit}
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="flex flex-wrap items-baseline justify-between gap-2 py-1">
-                            <span className={`text-sm font-semibold ${
-                              isFailed ? "text-rose-700 dark:text-rose-300" : "text-slate-600 dark:text-slate-400"
-                            }`}>
-                              {isFailed ? "Measurement failed" : "Not recorded"}
-                            </span>
-                          </div>
-                        )}
-
-                        <div className="mt-2 space-y-0.5 text-[11px] text-slate-600 dark:text-slate-400">
-                          <p className={isPrev ? "font-semibold text-amber-700 dark:text-amber-300" : ""}>
-                            {isPrev ? "Previous visit" : item.source}
-                          </p>
-                          <p>{item.takenAt || (isMissing ? "—" : "—")}</p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                {latest ? <>
+                  <dl key={demo ? latest.timestamp : "live"} aria-live={demo ? "polite" : undefined}
+                    className={`grid grid-cols-3 gap-2 ${demo ? "handoff" : ""}`}>
+                    {[["Heart rate", "heart_rate", "bpm"], ["SpO₂", "spo2", "%"], ["Temperature", "temperature", "°C"]].map(([label, key, unit]) => {
+                      const value = readingValue(latest[key], key);
+                      return <div key={key}>
+                        <dt className="text-xs text-slate-600 dark:text-slate-300">{label}</dt>
+                        <dd className="mt-1 font-semibold text-xl tabular-nums">{value ?? "—"} {value != null && <span className="text-xs font-normal">{unit}</span>}</dd>
+                      </div>;
+                    })}
+                  </dl>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{[demo ? "Simulated" : latest.source === "nuri_robot" ? "Nuri station" : latest.source === "manual" ? "Manual entry" : null, readingTime].filter(Boolean).join(" · ")}</p>
+                </> : <p className="text-sm text-slate-500">{readingResult?.auth0Sub === selectedPatient.auth0Sub ? "No readings yet" : "Readings unavailable"}</p>}
 
                 {/* Previous Readings Panel (1-3 dated past visits, clearly separated from today) */}
                 {showPreviousReadings && (() => {

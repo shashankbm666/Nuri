@@ -477,10 +477,14 @@ const SEAT_PRIORITY = {
 // Returns all 4 seats with current status, occupant name, and robot job dispatch status
 app.get("/api/seats", async (req, res) => {
   try {
+    const doctor = verifyDoctorToken(req);
+    res.set("Cache-Control", "private, no-store");
+    const surveyFields = doctor && await historyReady ? ", rj.triage_data" : "";
     const result = await pool.query(`
       SELECT s.id, s.name, s.status, s.patient_id, s.assigned_at,
              p.full_name AS patient_name,
              rj.id AS job_id, rj.status AS job_status
+             ${doctor ? ", rj.priority" : ""}${surveyFields}
       FROM seats s
       LEFT JOIN patients p ON s.patient_id = p.id
       LEFT JOIN robot_jobs rj ON rj.patient_id = s.patient_id AND rj.status != 'complete'
