@@ -17,7 +17,7 @@ export default function Header({
   const firstName = patient?.name?.split(" ")[0] || t("Patient");
 
   return (
-    <header className="sticky top-0 z-20 flex items-center justify-between px-4 sm:px-8 py-4 border-b border-[#E2E8F0] dark:border-[#253247] bg-[#F5F7FA] dark:bg-[#101722] transition-colors">
+    <header className="sticky top-0 z-20 flex items-center justify-between px-4 sm:px-8 py-4 lg:min-h-20 border-b border-[#E2E8F0] dark:border-[#253247] bg-[#F5F7FA] dark:bg-[#101722] transition-colors">
       <div className="flex min-w-0 items-center gap-3">
         <button
           onClick={() => setMobileOpen(true)}
@@ -56,7 +56,7 @@ export default function Header({
         {onSwitchRole && (
           <button
             onClick={onSwitchRole}
-            className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#182231] border border-[#E2E8F0] dark:border-[#253247] flex items-center gap-1.5 text-xs font-medium text-[#465569] hover:text-[#172334] dark:text-[#AAB7C8] dark:hover:text-[#F2F5FA] transition-colors cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#182231] border border-[#E2E8F0] dark:border-[#253247] flex lg:hidden items-center gap-1.5 text-xs font-medium text-[#465569] hover:text-[#172334] dark:text-[#AAB7C8] dark:hover:text-[#F2F5FA] transition-colors cursor-pointer"
             title={t("Switch portal or log out")}
           >
             <LogOut className="w-3.5 h-3.5" />

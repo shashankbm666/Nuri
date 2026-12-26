@@ -1,9 +1,72 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { HeartPulse, User, Stethoscope, ArrowRight, CheckCircle2 } from "lucide-react";
 import ThemeToggle from "../components/ThemeToggle";
 import DoctorPasswordModal from "../components/DoctorPasswordModal";
 import { useAuth } from "../auth/AuthProvider";
+
+function DotWave({ darkMode }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame, width, height, last = 0;
+
+    function draw(now) {
+      const t = reduced.matches ? 0 : now / 1000;
+      const step = width < 600 ? 18 : 24;
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = darkMode ? "#8AB4FF" : "#1854CF";
+      for (let x = step / 2; x < width; x += step) {
+        const crest = height * (0.5 + 0.19 * Math.sin(x / 230 - t * 0.9));
+        for (let y = step / 2; y < height; y += step) {
+          const distance = (y - crest) / (height * 0.17);
+          const wave = Math.exp(-distance * distance);
+          ctx.globalAlpha = 0.12 + wave * 0.22;
+          ctx.beginPath();
+          ctx.arc(x, y, 1 + wave * 0.65, 0, 2 * Math.PI);
+          ctx.fill();
+        }
+      }
+    }
+
+    function animate(now) {
+      if (now - last >= 1000 / 24) {
+        draw(now);
+        last = now;
+      }
+      frame = requestAnimationFrame(animate);
+    }
+
+    function refresh() {
+      cancelAnimationFrame(frame);
+      if (document.hidden) return;
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      const scale = Math.min(window.devicePixelRatio, 2);
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      draw(performance.now());
+      if (!reduced.matches) frame = requestAnimationFrame(animate);
+    }
+
+    const observer = new ResizeObserver(refresh);
+    observer.observe(canvas);
+    reduced.addEventListener("change", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      reduced.removeEventListener("change", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [darkMode]);
+
+  return <canvas ref={ref} aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 h-full w-full" />;
+}
 
 export default function LandingPage({ darkMode, setDarkMode }) {
   const navigate = useNavigate();
@@ -20,7 +83,7 @@ export default function LandingPage({ darkMode, setDarkMode }) {
 
   return (
     <div
-      className={`min-h-screen transition-colors flex flex-col justify-between p-4 sm:p-6 md:p-10 ${
+      className={`relative isolate min-h-screen transition-colors flex flex-col justify-between p-4 sm:p-6 md:p-10 ${
         darkMode
           ? "dark bg-[#101722] text-[#F2F5FA]"
           : "bg-[#F5F7FA] text-[#172334]"
@@ -31,6 +94,7 @@ export default function LandingPage({ darkMode, setDarkMode }) {
           : "radial-gradient(circle at 50% 0%, rgba(24, 84, 207, 0.06), transparent 60%)",
       }}
     >
+      <DotWave darkMode={darkMode} />
       {/* Doctor password gate modal */}
       {showDoctorModal && (
         <DoctorPasswordModal
