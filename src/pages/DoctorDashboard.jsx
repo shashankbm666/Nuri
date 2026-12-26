@@ -17,7 +17,7 @@ import {
   User,
   ChevronDown,
   Sparkles,
-  Trash2,
+  Trash2, CalendarDays, Check, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import ThemeToggle from "../components/ThemeToggle";
 import { useOpd } from "../context/OpdContext";
@@ -108,50 +108,67 @@ function elapsed(start, now, active) {
   return active ? "Wait ~" + duration : "Registered " + duration + " ago";
 }
 
-function SurveyAnswers({ survey }) {
-  return (
-    <dl className="mt-3 space-y-2">
-      {Object.entries(flags).map(([key, label]) => (
-        <div className="flex justify-between gap-3" key={key}>
-          <dt>{label}</dt><dd>{survey.redFlags?.[key] === true ? "Yes" : survey.redFlags?.[key] === false ? "No" : "—"}</dd>
-        </div>
-      ))}
-      <div className="flex justify-between gap-3"><dt>Additional symptoms</dt><dd>{survey.additionalSymptoms?.join(", ") || "—"}</dd></div>
-    </dl>
-  );
+function surveyDate(value, detailed = false) {
+  if (!value) return "Survey history";
+  return new Date(value).toLocaleString("en-GB", {
+    day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+    second: detailed ? "2-digit" : undefined,
+  });
 }
 
-function SurveyHistory({ patient, refreshSeats }) {
+function PatientSurveys({ patient, refreshSeats, demo }) {
   const { token } = useDoctorAuth();
-  const [open, setOpen] = useState(false);
+  const dialog = React.useRef(null);
+  const pending = React.useRef(null);
   const [records, setRecords] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [expanded, setExpanded] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(null);
+  const current = patient.triage;
+  const canBrowse = !demo && patient.databaseId != null;
   const url = BACKEND_URL + "/api/doctor/patients/" + patient.databaseId + "/surveys";
 
   useEffect(() => {
-    if (!open) return;
+    if (!canBrowse || deleting !== null) return;
     const controller = new AbortController();
+    pending.current = controller;
     const load = async () => {
-      setError("");
-      setRecords(null);
       try {
         const res = await fetch(url, {
           headers: { Authorization: "Bearer " + token }, cache: "no-store", signal: controller.signal,
         });
         if (!res.ok) throw new Error();
         const { data } = await res.json();
-        if (!controller.signal.aborted) setRecords(data);
+        if (controller.signal.aborted) return;
+        setRecords(data);
+        setSelectedId(id => data.some(row => row.id === id) ? id : null);
       } catch {
-        if (!controller.signal.aborted) setError("Could not load surveys. Reopen history to retry.");
+        if (!controller.signal.aborted) setError("Could not load survey history.");
       }
     };
     load();
     return () => controller.abort();
-  }, [open, url, token, patient.triage?.surveyId, patient.jobId]);
+  }, [canBrowse, url, token, current?.surveyId, revision, deleting]);
 
-  const remove = async (record, date) => {
-    if (!window.confirm(`Permanently delete this survey for ${patient.name}?\n${date}\n${record.answers.chiefComplaint || "Symptom survey"}`)) return;
+  // A missing current survey must never make a previous visit look current.
+  const past = (records ?? []).filter(row => row.id !== current?.surveyId);
+  const index = past.findIndex(row => row.id === selectedId);
+  const chosen = past[index];
+  const survey = chosen ? chosen.answers : current;
+  const warnings = Object.entries(flags).filter(([key]) => survey?.redFlags?.[key] === true);
+  const additional = survey?.additionalSymptoms?.join(", ");
+  const date = chosen?.submitted_at ?? current?.submittedAt;
+
+  const select = record => {
+    setSelectedId(record?.id === current?.surveyId ? null : record?.id ?? null);
+    dialog.current?.close();
+  };
+
+  const remove = async (record, label) => {
+    if (!window.confirm(`Permanently delete this survey for ${patient.name}?\n${label}\n${record.answers.chiefComplaint || "Symptom survey"}`)) return;
+    pending.current?.abort();
     setDeleting(record.id);
     setError("");
     try {
@@ -159,67 +176,98 @@ function SurveyHistory({ patient, refreshSeats }) {
         method: "DELETE", headers: { Authorization: "Bearer " + token },
       });
       if (!res.ok && res.status !== 404) throw new Error();
-      if (res.status === 404) setError("Survey unavailable. Reopen history to refresh.");
-      else setRecords(items => items?.filter(item => item.id !== record.id));
+      setRecords(items => items.filter(item => item.id !== record.id));
+      if (selectedId === record.id) setSelectedId(null);
       await refreshSeats();
     } catch {
-      setError("Could not verify deletion. Reopen history to check.");
+      setError("Could not verify deletion. Refresh history to check.");
     } finally {
       setDeleting(null);
     }
   };
 
+  const control = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg text-xs font-medium transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-slate-800";
+  const link = "text-blue-700 dark:text-blue-300 hover:underline underline-offset-4";
   return (
-    <details className="mt-3 border-t border-slate-200 pt-3 text-xs dark:border-slate-700"
-      onToggle={e => setOpen(e.currentTarget.open)}>
-      <summary className="cursor-pointer font-medium text-blue-700 dark:text-blue-300">Survey history</summary>
-      {error && <p role="alert" className="mt-3 text-rose-700 dark:text-rose-300">{error}</p>}
-      {!error && !records?.length && <p className="mt-3">{records ? "No saved surveys." : "Loading surveys…"}</p>}
-      {records?.map(record => {
-        const date = (record.legacy ? "Visit · " : "") + new Date(record.submitted_at).toLocaleString();
-        const survey = record.answers;
-        return (
-          <div key={record.id} className="flex items-start gap-3 border-b border-slate-100 py-3 last:border-0 dark:border-slate-800">
-            <details className="group/history min-w-0 flex-1">
-              <summary className="cursor-pointer text-slate-600 dark:text-slate-300">
-                <time dateTime={record.submitted_at}>{date}</time>
-                <span className="mt-1 block truncate text-sm font-medium text-slate-900 dark:text-white group-open/history:whitespace-pre-wrap group-open/history:[overflow-wrap:anywhere]">{survey.chiefComplaint || "Symptom survey"}</span>
-              </summary>
-              {survey.severityRating && <p className="mt-2">Reported severity {survey.severityRating}/5</p>}
-              <SurveyAnswers survey={survey} />
-            </details>
-            <button type="button" aria-label={"Delete survey " + date} disabled={deleting !== null}
-              className="flex items-center gap-1 rounded-lg p-2 text-rose-700 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-300 dark:hover:bg-rose-950"
-              onClick={() => remove(record, date)}>
-              <Trash2 size={14} />{deleting === record.id ? "Deleting…" : "Delete"}
-            </button>
-          </div>
-        );
-      })}
-    </details>
-  );
-}
-
-function SurveySummary({ survey }) {
-  if (!survey) return (
-    <p className="mt-4 border-t border-slate-200 pt-4 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
-      No survey available for this visit.
-    </p>
-  );
-  const warnings = Object.entries(flags).filter(([key]) => survey.redFlags?.[key] === true);
-  return (
-    <div className="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700 text-sm">
-      <div className="flex flex-wrap gap-x-3 items-baseline">
-        <strong className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{survey.chiefComplaint || "Symptom survey"}</strong>
-        {survey.severityRating && <span className="text-xs">Reported severity {survey.severityRating}/5</span>}
+    <section aria-label="Symptom survey" className="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div aria-live="polite" className="min-w-0 flex-[1_1_14rem] text-sm">
+          {chosen && <div className="mb-1 flex flex-wrap items-center gap-x-3 text-xs font-medium">
+            <span className="text-amber-800 dark:text-amber-300">{chosen.legacy ? "Visit survey" : "Past survey"}</span>
+            <button type="button" className={link} onClick={() => select(null)}>Back to current</button>
+          </div>}
+          {survey ? <>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <strong className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{survey.chiefComplaint || "Symptom survey"}</strong>
+              {survey.severityRating && <span className="text-xs text-slate-600 dark:text-slate-300">Reported severity {survey.severityRating}/5</span>}
+            </div>
+            {warnings.length > 0 && <p className="mt-1 font-medium text-rose-700 dark:text-rose-300">{warnings.map(([, label]) => label).join(" · ")}</p>}
+            {additional && <p className="mt-1 text-xs text-slate-600 [overflow-wrap:anywhere] dark:text-slate-300">{additional}</p>}
+          </> : <p className="text-slate-500 dark:text-slate-400">No survey for this visit.</p>}
+        </div>
+        {canBrowse && <div className="flex w-full max-w-full items-center rounded-xl sm:w-auto border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+          {past.length > 0 && <button type="button" className={control + " w-11"} aria-label="Older survey"
+            disabled={!past[index + 1]} onClick={() => select(past[index + 1])}><ChevronLeft size={16} /></button>}
+          <button type="button" className={control + " min-w-0 flex-1 px-1.5 tabular-nums sm:px-3"} title="Survey history" aria-haspopup="dialog"
+            aria-label={"Survey history" + (date ? ", " + surveyDate(date) : "")}
+            onClick={() => { setError(""); setRevision(n => n + 1); dialog.current.showModal(); }}>
+            <CalendarDays size={15} className="hidden shrink-0 text-slate-500 min-[360px]:block dark:text-slate-400" />
+            {chosen?.legacy ? "Visit · " : ""}{surveyDate(date)}<ChevronDown size={14} />
+          </button>
+          {past.length > 0 && <button type="button" className={control + " w-11"} aria-label="Newer survey"
+            disabled={!chosen} onClick={() => select(past[index - 1])}><ChevronRight size={16} /></button>}
+        </div>}
       </div>
-      {warnings.length > 0 && <p className="mt-1 text-rose-700 dark:text-rose-300 font-medium">{warnings.map(([, label]) => label).join(" · ")}</p>}
-      <details className="mt-2 text-xs">
-        <summary className="cursor-pointer font-medium text-blue-700 dark:text-blue-300">Full survey</summary>
-        <SurveyAnswers survey={survey} />
-        {survey.submittedAt && <p className="mt-3">Submitted {new Date(survey.submittedAt).toLocaleString()}</p>}
-      </details>
-    </div>
+      {survey && <>
+        <button type="button" className={"mt-1 inline-flex min-h-11 sm:min-h-8 items-center gap-1 text-xs font-medium " + link}
+          aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+          {expanded ? "Hide answers" : "Full survey"}<ChevronDown size={14} className={expanded ? "rotate-180" : ""} />
+        </button>
+        {expanded && <dl className="grid gap-x-8 gap-y-2 pt-1 text-xs sm:grid-cols-2">
+          {Object.entries(flags).map(([key, label]) => {
+            const answer = survey.redFlags?.[key];
+            return <div key={key} className="flex justify-between gap-3">
+              <dt className="text-slate-600 dark:text-slate-300">{label}</dt>
+              <dd className={answer ? "font-semibold text-rose-700 dark:text-rose-300" : ""}>{answer === true ? "Yes" : answer === false ? "No" : "—"}</dd>
+            </div>;
+          })}
+        </dl>}
+      </>}
+      {canBrowse && <dialog ref={dialog} aria-labelledby="survey-history-title"
+        onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
+        className="m-auto w-[min(28rem,92vw)] max-h-[80dvh] rounded-2xl bg-white text-slate-900 shadow-xl backdrop:bg-slate-950/35 dark:bg-[#182231] dark:text-white">
+        <div className="flex max-h-[80dvh] flex-col">
+          <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-700">
+            <div className="min-w-0">
+              <h3 id="survey-history-title" className="font-semibold">Survey history</h3>
+              <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{patient.name} · {patient.id}</p>
+            </div>
+            <button type="button" className={control + " w-11 shrink-0"} aria-label="Close survey history" onClick={() => dialog.current.close()}><X size={18} /></button>
+          </header>
+          {error && <p role="alert" className="px-5 py-3 text-sm">{error} <button type="button" className={link} onClick={() => { setError(""); setRevision(n => n + 1); }}>Refresh</button></p>}
+          {!error && !records?.length && <p className="p-5 text-sm">{records ? "No saved surveys." : "Loading surveys…"}</p>}
+          <ul className="divide-y divide-slate-100 overflow-y-auto overscroll-contain dark:divide-slate-700">
+            {records?.map(record => {
+              const label = (record.legacy ? "Visit · " : "") + surveyDate(record.submitted_at, true);
+              const active = record.id === (chosen?.id ?? current?.surveyId);
+              return <li key={record.id} className={"flex items-center pr-2 " + (active ? "bg-blue-50 dark:bg-blue-950/40" : "")}>
+                <button type="button" aria-current={active} onClick={() => select(record)}
+                  className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-5 pr-2 text-left hover:bg-blue-500/5 focus-visible:outline-offset-[-2px]">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs tabular-nums text-slate-600 dark:text-slate-300">{label}{record.id === current?.surveyId && " · Current"}</span>
+                    <span className="mt-1 line-clamp-2 text-sm font-medium [overflow-wrap:anywhere]">{record.answers.chiefComplaint || "Symptom survey"}</span>
+                  </span>
+                  {active && <Check size={16} className="shrink-0 text-blue-600 dark:text-blue-300" />}
+                </button>
+                <button type="button" aria-label={"Delete survey " + label} title="Delete survey" disabled={deleting !== null}
+                  className={control + " w-11 shrink-0 text-slate-500 hover:text-rose-700 dark:text-slate-400 dark:hover:text-rose-300"}
+                  onClick={() => remove(record, label)}><Trash2 size={15} /></button>
+              </li>;
+            })}
+          </ul>
+        </div>
+      </dialog>}
+    </section>
   );
 }
 
@@ -382,7 +430,6 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
   const previous = backendReadings.filter(reading => reading !== latest);
   const readingTime = latest && Number.isFinite(Date.parse(latest.timestamp))
     ? new Date(latest.timestamp).toLocaleString() : null;
-  const survey = selectedPatient?.triage;
 
   const handleRobotAction = async (action, seat) => {
     if (robotBusy) return;
@@ -648,10 +695,7 @@ function DoctorWorkspace({ darkMode, setDarkMode, cases }) {
                     </dl>
                   </div>
                 </div>
-                <SurveySummary key={selectedPatient.jobId ?? selectedPatient.id} survey={survey} />
-                {!demo && selectedPatient.databaseId != null && (
-                  <SurveyHistory key={selectedPatient.databaseId} patient={selectedPatient} refreshSeats={fetchSeats} />
-                )}
+                <PatientSurveys key={selectedPatient.databaseId ?? selectedPatient.id} patient={selectedPatient} refreshSeats={fetchSeats} demo={demo} />
               </div>
 
               <div className="rounded-2xl p-5 border space-y-4 bg-white border-[#E2E8F0] dark:bg-[#182231] dark:border-[#253247]">
