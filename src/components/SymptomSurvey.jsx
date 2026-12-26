@@ -64,7 +64,10 @@ export default function SymptomSurvey({
   const [redFlagFeedback, setRedFlagFeedback] = useState(null); // { questionId, value: true/false }
 
   // Form State
-  const [chiefComplaint, setChiefComplaint] = useState("");
+  const [selectedComplaint, setSelectedComplaint] = useState(null);
+  const [otherSymptoms, setOtherSymptoms] = useState("");
+  const isOther = selectedComplaint?.id === "something_else";
+  const chiefComplaint = isOther ? otherSymptoms.trim() : selectedComplaint?.label;
   const [redFlags, setRedFlags] = useState({
     difficultyBreathing: null,
     severePain: null,
@@ -75,11 +78,11 @@ export default function SymptomSurvey({
   const [additionalSymptoms, setAdditionalSymptoms] = useState([]);
   const [validationError, setValidationError] = useState(null);
 
-  // ── Step 1: Chief Complaint Selection with Auto-Advance ──
   const handleSelectChiefComplaint = (item) => {
-    setChiefComplaint(item.label);
-    setSelectedFeedbackId(item.id);
+    setSelectedComplaint(item);
     setValidationError(null);
+    if (item.id === "something_else") return;
+    setSelectedFeedbackId(item.id);
 
     // Brief visual confirmation (~250ms) before advancing
     setTimeout(() => {
@@ -133,10 +136,6 @@ export default function SymptomSurvey({
     }
   };
 
-  const handleNextFromSeverity = () => {
-    setStep(4);
-  };
-
   const handleSubmit = (e) => {
     e?.preventDefault();
 
@@ -181,7 +180,7 @@ export default function SymptomSurvey({
         <div className="max-w-xs mx-auto p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200/80 dark:border-zinc-700/60 text-xs text-slate-600 dark:text-zinc-300 text-left space-y-1.5">
           <div className="flex justify-between">
             <span className="text-slate-400 dark:text-zinc-500 font-normal">{t("Primary concern")}:</span>
-            <span className="font-medium text-slate-800 dark:text-zinc-200">{t(chiefComplaint)}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere] font-medium text-slate-800 dark:text-zinc-200">{isOther ? chiefComplaint : t(chiefComplaint)}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-slate-400 dark:text-zinc-500 font-normal">{t("Severity score")}:</span>
@@ -255,19 +254,21 @@ export default function SymptomSurvey({
               {t("What is your primary symptom or reason for today's visit?")}
             </h3>
             <p className="text-xs text-slate-400 dark:text-zinc-500 font-normal mt-0.5">
-              {t("Tap an option to select and continue automatically.")}
+              {t("Select a symptom or describe your own.")}
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {CHIEF_COMPLAINTS.map((item) => {
-              const isSelected = chiefComplaint === item.label;
+              const isSelected = selectedComplaint?.id === item.id;
               const isFeedbackActive = selectedFeedbackId === item.id;
 
               return (
                 <button
                   key={item.id}
                   type="button"
+                  aria-pressed={isSelected}
+                  disabled={!!selectedFeedbackId}
                   onClick={() => handleSelectChiefComplaint(item)}
                   className={`text-left p-3.5 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-between ${
                     isFeedbackActive || isSelected
@@ -297,6 +298,30 @@ export default function SymptomSurvey({
               );
             })}
           </div>
+          {isOther && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor="other-symptoms" className="text-sm font-medium">
+                  {t("Describe your symptoms")}
+                </label>
+                <span id="symptom-count" className="text-xs tabular-nums text-slate-500 dark:text-zinc-400">
+                  {otherSymptoms.length}/300
+                </span>
+              </div>
+              <textarea
+                id="other-symptoms"
+                aria-describedby="symptom-count"
+                autoFocus
+                required
+                rows={3}
+                maxLength={300}
+                value={otherSymptoms}
+                onChange={e => setOtherSymptoms(e.target.value)}
+                placeholder={t("What are you feeling, and when did it start?")}
+                className="block w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-base sm:text-sm focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700 dark:bg-zinc-800"
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -505,13 +530,13 @@ export default function SymptomSurvey({
           )}
         </div>
 
-        {/* Action Button: Only shown for Step 3 (Continue) and Step 4 (Submit) */}
         <div>
-          {step === 3 && (
+          {(step === 3 || (step === 1 && isOther)) && (
             <button
               type="button"
-              onClick={handleNextFromSeverity}
-              className="px-5 py-2.5 rounded-xl text-xs font-semibold bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:bg-slate-800 dark:hover:bg-white transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+              disabled={!chiefComplaint}
+              onClick={() => setStep(step + 1)}
+              className="px-5 py-2.5 rounded-xl text-xs font-semibold bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:bg-slate-800 dark:hover:bg-white transition flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <span>{t("Continue")}</span>
               <ArrowRight className="w-3.5 h-3.5" />

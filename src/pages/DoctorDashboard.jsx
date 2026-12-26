@@ -113,7 +113,7 @@ function SurveySummary({ survey }) {
   return (
     <div className="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700 text-sm">
       <div className="flex flex-wrap gap-x-3 items-baseline">
-        <strong>{survey.chiefComplaint || "Symptom survey"}</strong>
+        <strong className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{survey.chiefComplaint || "Symptom survey"}</strong>
         {survey.severityRating && <span className="text-xs">Reported severity {survey.severityRating}/5</span>}
       </div>
       {warnings.length > 0 && <p className="mt-1 text-rose-700 dark:text-rose-300 font-medium">{warnings.map(([, label]) => label).join(" · ")}</p>}

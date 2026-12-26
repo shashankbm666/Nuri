@@ -34,15 +34,17 @@ app.use(express.json());
 app.post("/api/reports/pdf", reportDownload);
 
 // Detect both migration columns once. Restart after migrating to enable linked reports.
-const historyReady = pool.query(`
+// Active surveys only need triage_data. Linked reports also require robot_job_id.
+const surveySchema = pool.query(`
   SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'robot_jobs'::regclass
-    AND attname = 'triage_data' AND NOT attisdropped)
-  AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'readings'::regclass
-    AND attname = 'robot_job_id' AND NOT attisdropped) AS ready
-`).then(result => result.rows[0].ready).catch(() => {
+    AND attname = 'triage_data' AND NOT attisdropped) AS surveys,
+  EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'readings'::regclass
+    AND attname = 'robot_job_id' AND NOT attisdropped) AS linked
+`).then(result => result.rows[0]).catch(() => {
   console.warn("Visit schema unavailable. Using legacy readings until restart.");
-  return false;
+  return { surveys: false, linked: false };
 });
+const historyReady = surveySchema.then(({ surveys, linked }) => surveys && linked);
 
 async function saveRobotReading(job, hr, sp, tp) {
   if (await historyReady) {
@@ -481,7 +483,7 @@ app.get("/api/seats", async (req, res) => {
   try {
     const doctor = verifyDoctorToken(req);
     res.set("Cache-Control", "private, no-store");
-    const surveyFields = doctor && await historyReady ? ", rj.triage_data" : "";
+    const surveyFields = doctor && (await surveySchema).surveys ? ", rj.triage_data" : "";
     const result = await pool.query(`
       SELECT s.id, s.name, s.status, s.patient_id, s.assigned_at,
              p.full_name AS patient_name,
@@ -510,7 +512,7 @@ app.get("/api/seats", async (req, res) => {
 // Body: { auth0_sub, priority: "red"|"orange"|"yellow"|"green"|"blue" }
 app.post("/api/seats/assign", async (req, res) => {
   const { auth0_sub, priority } = req.body;
-  const triageData = await historyReady ? normalizeTriageData(req.body.triage_data) : null;
+  const triageData = (await surveySchema).surveys ? normalizeTriageData(req.body.triage_data) : null;
   if (!auth0_sub) return res.status(400).json({ error: "auth0_sub is required" });
   if (typeof priority !== "string" || !Object.hasOwn(SEAT_PRIORITY, priority)) return res.status(400).json({ error: "priority is required" });
 
